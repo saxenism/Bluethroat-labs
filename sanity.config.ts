@@ -7,6 +7,8 @@ import { schemaTypes } from '@/lib/sanity/schemas'
 import { createBulkActionsTable } from 'sanity-plugin-bulk-actions-table'
 import { media } from 'sanity-plugin-media'
 
+const singletonTypes = ['announcements', 'teamSection']
+
 const bulkActionCollections = [
   { type: 'blog', title: 'Blog' },
   { type: 'blogAuthor', title: 'Blog Authors' },
@@ -33,13 +35,15 @@ export default defineConfig({
         S.list()
           .title('Content')
           .items([
-            ...S.documentTypeListItems().filter(
-              (item) =>
-                item.getId() !== 'announcements' &&
-                item.getId() !== 'writeup' &&
-                item.getId() !== 'writeupSeries' &&
-                item.getId() !== 'testimonial'
-            ),
+            ...S.documentTypeListItems().filter((item) => {
+              const type = item.getId() ?? ''
+              return (
+                !singletonTypes.includes(type) &&
+                type !== 'writeup' &&
+                type !== 'writeupSeries' &&
+                type !== 'testimonial'
+              )
+            }),
             S.listItem()
               .id('announcements')
               .title('Announcements')
@@ -47,6 +51,12 @@ export default defineConfig({
                 S.document()
                   .schemaType('announcements')
                   .documentId('announcements')
+              ),
+            S.listItem()
+              .id('teamSection')
+              .title('Team Section')
+              .child(
+                S.document().schemaType('teamSection').documentId('teamSection')
               ),
             orderableDocumentListDeskItem({
               type: 'writeup',
@@ -97,9 +107,9 @@ export default defineConfig({
   schema: { types: schemaTypes },
   document: {
     newDocumentOptions: (options) =>
-      options.filter((option) => option.templateId !== 'announcements'),
+      options.filter((option) => !singletonTypes.includes(option.templateId)),
     actions: (actions, context) =>
-      context.schemaType === 'announcements'
+      singletonTypes.includes(context.schemaType)
         ? actions.filter((action) => action.action !== 'duplicate')
         : actions,
   },

@@ -11,6 +11,11 @@ import { TeeSection } from '@/components/sections/tee-section'
 import { client } from '@/lib/sanity/client'
 import { urlFor } from '@/lib/sanity/image'
 import {
+  TEAM_MEMBERS_QUERY,
+  mapSanityTeamMemberToItem,
+  type SanityTeamMember,
+} from '@/lib/sanity/team'
+import {
   REVERIES_PREVIEW_QUERY,
   mapSanityPostToBlogItem,
   type SanityBlogPost,
@@ -58,14 +63,21 @@ const organizationJsonLd = {
 }
 
 export default async function Home() {
-  const [posts, writeups, writeupSeries, testimonials, proofOfWork] =
-    await Promise.all([
-      client.fetch<SanityBlogPost[]>(REVERIES_PREVIEW_QUERY),
-      client.fetch<SanityWriteup[]>(WRITEUPS_QUERY),
-      client.fetch<SanityWriteupSeries[]>(WRITEUP_SERIES_QUERY),
-      client.fetch<SanityTestimonial[]>(TESTIMONIALS_QUERY),
-      client.fetch<ProofOfWorkData | null>(PROOF_OF_WORK_QUERY),
-    ])
+  const [
+    posts,
+    writeups,
+    writeupSeries,
+    testimonials,
+    proofOfWork,
+    teamMembers,
+  ] = await Promise.all([
+    client.fetch<SanityBlogPost[]>(REVERIES_PREVIEW_QUERY),
+    client.fetch<SanityWriteup[]>(WRITEUPS_QUERY),
+    client.fetch<SanityWriteupSeries[]>(WRITEUP_SERIES_QUERY),
+    client.fetch<SanityTestimonial[]>(TESTIMONIALS_QUERY),
+    client.fetch<ProofOfWorkData | null>(PROOF_OF_WORK_QUERY),
+    client.fetch<SanityTeamMember[]>(TEAM_MEMBERS_QUERY),
+  ])
 
   const blogs = (posts ?? []).map((post) =>
     mapSanityPostToBlogItem(post, (src) => urlFor(src as SanityImageSource))
@@ -83,6 +95,7 @@ export default async function Home() {
       urlFor(src as SanityImageSource)
     )
   )
+  const teamMemberItems = teamMembers.map(mapSanityTeamMemberToItem)
 
   return (
     <SiteShell>
@@ -102,7 +115,7 @@ export default async function Home() {
         />
         <ReveriesSection blogs={blogs} />
         <TestimonialSection testimonials={testimonialItems} />
-        <TeamSection />
+        <TeamSection members={teamMemberItems} />
         <CTASection />
         <Footer />
       </main>

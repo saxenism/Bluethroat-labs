@@ -7,6 +7,7 @@ import docNavigation from './docNavigation'
 import navItem from './navItem'
 import organization from './organization'
 import proofOfWork from './proofOfWork'
+import teamSection from './teamSection'
 import testimonial from './testimonial'
 import writeup from './writeup'
 import writeupSeries from './writeupSeries'
@@ -21,6 +22,7 @@ export const schemaTypes = [
   navItem,
   organization,
   proofOfWork,
+  teamSection,
   testimonial,
   writeup,
   writeupSeries,
