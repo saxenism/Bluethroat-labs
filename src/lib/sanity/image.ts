@@ -4,6 +4,10 @@ import { client } from './client'
 
 const builder = createImageUrlBuilder(client)
 
+export function urlFor(
+  source: Exclude<SanityImageSource, string>
+): ReturnType<typeof builder.image>
+export function urlFor(source: SanityImageSource): { url: () => string }
 export function urlFor(source: SanityImageSource | string) {
   // If it's already a string URL (common in mock data), return a mock builder-like object
   if (

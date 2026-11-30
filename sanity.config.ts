@@ -4,7 +4,21 @@ import { visionTool } from '@sanity/vision'
 import { codeInput } from '@sanity/code-input'
 import { orderableDocumentListDeskItem } from '@sanity/orderable-document-list'
 import { schemaTypes } from '@/lib/sanity/schemas'
+import { createBulkActionsTable } from 'sanity-plugin-bulk-actions-table'
 import { media } from 'sanity-plugin-media'
+
+const singletonTypes = ['announcements', 'teamSection']
+
+const bulkActionCollections = [
+  { type: 'blog', title: 'Blog' },
+  { type: 'blogAuthor', title: 'Blog Authors' },
+  { type: 'blogCategory', title: 'Blog Categories' },
+  { type: 'doc', title: 'Documentation' },
+  { type: 'organization', title: 'Organizations' },
+  { type: 'writeup', title: 'Writeups' },
+  { type: 'writeupSeries', title: 'Writeup Series' },
+  { type: 'testimonial', title: 'Testimonials' },
+]
 
 export default defineConfig({
   name: 'default',
@@ -21,13 +35,15 @@ export default defineConfig({
         S.list()
           .title('Content')
           .items([
-            ...S.documentTypeListItems().filter(
-              (item) =>
-                item.getId() !== 'announcements' &&
-                item.getId() !== 'writeup' &&
-                item.getId() !== 'writeupSeries' &&
-                item.getId() !== 'testimonial'
-            ),
+            ...S.documentTypeListItems().filter((item) => {
+              const type = item.getId() ?? ''
+              return (
+                !singletonTypes.includes(type) &&
+                type !== 'writeup' &&
+                type !== 'writeupSeries' &&
+                type !== 'testimonial'
+              )
+            }),
             S.listItem()
               .id('announcements')
               .title('Announcements')
@@ -35,6 +51,12 @@ export default defineConfig({
                 S.document()
                   .schemaType('announcements')
                   .documentId('announcements')
+              ),
+            S.listItem()
+              .id('teamSection')
+              .title('Team Section')
+              .child(
+                S.document().schemaType('teamSection').documentId('teamSection')
               ),
             orderableDocumentListDeskItem({
               type: 'writeup',
@@ -54,6 +76,27 @@ export default defineConfig({
               S,
               context,
             }),
+            S.divider(),
+            S.listItem()
+              .id('bulk-actions')
+              .title('Bulk Actions')
+              .child(
+                S.list()
+                  .id('bulk-actions')
+                  .title('Bulk Actions')
+                  .items(
+                    bulkActionCollections.map(({ type, title }) =>
+                      createBulkActionsTable({
+                        type,
+                        title,
+                        S,
+                        context,
+                        // The plugin expects raw drafts without Content Release versions.
+                        apiVersion: '2024-03-12',
+                      })
+                    )
+                  )
+              ),
           ]),
     }),
     visionTool(),
@@ -64,9 +107,9 @@ export default defineConfig({
   schema: { types: schemaTypes },
   document: {
     newDocumentOptions: (options) =>
-      options.filter((option) => option.templateId !== 'announcements'),
+      options.filter((option) => !singletonTypes.includes(option.templateId)),
     actions: (actions, context) =>
-      context.schemaType === 'announcements'
+      singletonTypes.includes(context.schemaType)
         ? actions.filter((action) => action.action !== 'duplicate')
         : actions,
   },

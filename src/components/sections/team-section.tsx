@@ -1,25 +1,39 @@
 'use client'
 
-import { useCallback } from 'react'
+import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import Image from 'next/image'
 import useEmblaCarousel from 'embla-carousel-react'
-import { MailIcon, XIcon } from '@/assets/icons'
+import { MailIcon, TelegramIcon, XIcon } from '@/assets/icons'
+import { IconLogo } from '@/assets/logos'
+import type { TeamMember } from '@/lib/sanity/team'
 import { LandingStripImage } from '../ui/landing-strip-image'
 
-export function TeamSection() {
+export function TeamSection({ members }: { members: TeamMember[] }) {
   const [emblaRef, emblaApi] = useEmblaCarousel({
     align: 'start',
     loop: true,
     slidesToScroll: 1,
   })
+  const [canScrollPrev, setCanScrollPrev] = useState(false)
+  const [canScrollNext, setCanScrollNext] = useState(false)
 
-  const scrollPrev = useCallback(() => {
-    if (emblaApi) emblaApi.scrollPrev()
-  }, [emblaApi])
+  useEffect(() => {
+    if (!emblaApi) return
 
-  const scrollNext = useCallback(() => {
-    if (emblaApi) emblaApi.scrollNext()
+    const updateNavigation = () => {
+      setCanScrollPrev(emblaApi.canScrollPrev())
+      setCanScrollNext(emblaApi.canScrollNext())
+    }
+
+    updateNavigation()
+    emblaApi.on('select', updateNavigation)
+    emblaApi.on('reInit', updateNavigation)
+
+    return () => {
+      emblaApi.off('select', updateNavigation)
+      emblaApi.off('reInit', updateNavigation)
+    }
   }, [emblaApi])
 
   return (
@@ -27,14 +41,14 @@ export function TeamSection() {
       id="our-team"
       className="border-border relative isolate border-b py-17"
     >
-      <div className="border-border flex h-16 border-y bg-[#F2F2F2] px-0 dark:bg-[#191919]">
-        <div className="border-border flex h-full items-center border-r px-4 md:px-12">
-          <h2 className="text-xl font-semibold whitespace-nowrap uppercase md:text-2xl">
+      <div className="border-border flex min-h-16 border-y bg-[#F2F2F2] px-0 dark:bg-[#191919]">
+        <div className="border-border flex min-w-0 items-center border-r px-4 md:px-12">
+          <h2 className="text-xl font-semibold wrap-break-word uppercase md:text-2xl">
             Our Team
           </h2>
         </div>
 
-        <div className="none relative h-full flex-1 overflow-hidden">
+        <div className="none relative flex-1 overflow-hidden">
           <LandingStripImage />
         </div>
       </div>
@@ -48,49 +62,75 @@ export function TeamSection() {
         </p>
       </div>
 
-      <div className="border-border overflow-hidden border-b" ref={emblaRef}>
-        <div className="flex">
-          {TEAM_MEMBERS.map((member) => (
-            <TeamCard key={member.name} member={member} />
-          ))}
-        </div>
-      </div>
+      {members.length > 0 && (
+        <>
+          <div
+            className="border-border overflow-hidden border-b"
+            ref={emblaRef}
+          >
+            <div className="flex">
+              {members.map((member) => (
+                <TeamCard key={member.id} member={member} />
+              ))}
+            </div>
+          </div>
 
-      <div className="border-border flex items-center justify-end border-b">
-        <button
-          onClick={scrollPrev}
-          className="border-border border-l p-2 hover:bg-[#E6E6E6] dark:hover:bg-[#292929]"
-        >
-          <ChevronLeft className="h-14 w-14 opacity-70" />
-        </button>
-        <button
-          onClick={scrollNext}
-          className="border-border border-l p-2 hover:bg-[#E6E6E6] dark:hover:bg-[#292929]"
-        >
-          <ChevronRight className="h-14 w-14 opacity-70" />
-        </button>
-      </div>
+          {members.length > 1 && (
+            <div className="border-border flex items-center justify-end border-b">
+              <button
+                type="button"
+                aria-label="Previous team member"
+                onClick={() => emblaApi?.scrollPrev()}
+                disabled={!canScrollPrev}
+                className="border-border border-l p-2 enabled:hover:bg-[#E6E6E6] disabled:opacity-40 dark:enabled:hover:bg-[#292929]"
+              >
+                <ChevronLeft className="h-14 w-14 opacity-70" />
+              </button>
+              <button
+                type="button"
+                aria-label="Next team member"
+                onClick={() => emblaApi?.scrollNext()}
+                disabled={!canScrollNext}
+                className="border-border border-l p-2 enabled:hover:bg-[#E6E6E6] disabled:opacity-40 dark:enabled:hover:bg-[#292929]"
+              >
+                <ChevronRight className="h-14 w-14 opacity-70" />
+              </button>
+            </div>
+          )}
+        </>
+      )}
     </section>
   )
 }
 
-const TeamCard = ({ member }: { member: (typeof TEAM_MEMBERS)[number] }) => {
+const TeamCard = ({ member }: { member: TeamMember }) => {
   return (
     <div className="group border-border min-w-0 flex-[0_0_100%] border-r bg-transparent p-4 pb-6 select-none hover:bg-[#f2f2f2] md:flex-[0_0_33.333%] md:pb-8 dark:hover:bg-[#191919]">
       <div className="relative aspect-square overflow-hidden">
-        <Image
-          src={member.image}
-          alt={member.name}
-          width={384}
-          height={384}
-          className="aspect-square w-full object-cover"
-        />
+        {member.image ? (
+          <Image
+            src={member.image}
+            alt={member.name}
+            width={384}
+            height={384}
+            sizes="(min-width: 768px) 33vw, 100vw"
+            className="aspect-square w-full object-cover"
+          />
+        ) : (
+          <div
+            aria-hidden="true"
+            className="bg-muted grid size-full place-items-center"
+          >
+            <IconLogo className="dark:fill-muted-foreground size-1/3" />
+          </div>
+        )}
 
-        <div className="absolute right-0 bottom-0 flex">
+        <div className="divide-border absolute right-0 bottom-0 flex divide-x">
           {member.email && (
             <a
               href={`mailto:${member.email}`}
-              className="border-border bg-background grid size-14 place-items-center border-r hover:bg-[#E6E6E6] md:size-18 dark:hover:bg-[#292929]"
+              aria-label={`Email ${member.name}`}
+              className="bg-background grid size-14 place-items-center hover:bg-[#E6E6E6] md:size-18 dark:hover:bg-[#292929]"
             >
               <MailIcon className="text-[#292929] max-md:size-5.5 dark:text-[#A9A9A9]" />
             </a>
@@ -98,11 +138,23 @@ const TeamCard = ({ member }: { member: (typeof TEAM_MEMBERS)[number] }) => {
           {member.xUrl && (
             <a
               href={member.xUrl}
+              aria-label={`${member.name} on X`}
               target="_blank"
               rel="noopener noreferrer"
               className="bg-background grid size-14 place-items-center hover:bg-[#E6E6E6] md:size-18 dark:hover:bg-[#292929]"
             >
               <XIcon className="text-[#292929] max-md:size-4.5 dark:text-[#A9A9A9]" />
+            </a>
+          )}
+          {member.telegramUrl && (
+            <a
+              href={member.telegramUrl}
+              aria-label={`${member.name} on Telegram`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-background grid size-14 place-items-center hover:bg-[#E6E6E6] md:size-18 dark:hover:bg-[#292929]"
+            >
+              <TelegramIcon className="text-[#292929] max-md:size-5 dark:text-[#A9A9A9]" />
             </a>
           )}
         </div>
@@ -123,43 +175,3 @@ const TeamCard = ({ member }: { member: (typeof TEAM_MEMBERS)[number] }) => {
     </div>
   )
 }
-
-const TEAM_MEMBERS = [
-  {
-    name: 'Rahul Saxena',
-    role: 'Founder',
-    exRole: 'ex-ZKSync',
-    image: '/team/rahul.png',
-    xUrl: 'https://x.com/saxenism',
-    email: 'saxenism@bluethroatlabs.com',
-  },
-  {
-    name: 'Tanmay Goel',
-    role: 'Researcher',
-    exRole: 'ex-NVIDIA',
-    image: '/team/tanmay.png',
-    xUrl: 'https://x.com/guyphy4',
-    email: '0xbitcrusader@gmail.com',
-  },
-  {
-    name: 'Abhimanyu Gupta',
-    role: 'Researcher',
-    exRole: 'Malware Analyst',
-    image: '/team/abhimanyu.png',
-    xUrl: 'https://x.com/hackerjedi666',
-    email: 'abhimanyu.gupta@rubberduckypro.com',
-  },
-  {
-    name: 'Chloe',
-    role: 'Research',
-    exRole: 'ex-Binance Research',
-    image: '/team/chloe.png',
-    xUrl: 'https://x.com/thryec',
-  },
-  {
-    name: 'Utkarsh Verma',
-    role: 'Our Rockstar Intern',
-    image: '/team/utkarsh.png',
-    xUrl: 'https://x.com/doormamu901',
-  },
-]
