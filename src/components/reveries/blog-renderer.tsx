@@ -43,7 +43,12 @@ export function BlogRenderer({ markdown, metadata }: BlogRendererProps) {
       </div>
 
       {markdown?.trim() ? (
-        <MarkdownRenderer content={markdown} allowIframes />
+        <MarkdownRenderer
+          content={markdown}
+          allowIframes
+          allowMath
+          allowMermaid
+        />
       ) : null}
     </div>
   )

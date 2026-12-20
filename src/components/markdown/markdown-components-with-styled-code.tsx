@@ -1,7 +1,25 @@
 import type { MDXComponents } from 'mdx/types'
+import type { ReactNode } from 'react'
 import { markdownComponents } from './markdown-components'
 import { StyledCodeBlock } from './styled-code-block'
-import { ReactElement } from 'react'
+import { MermaidDiagram } from './mermaid-diagram'
+import { getCodeBlockInfo } from './code-block-utils'
+
+function StyledPre({
+  children,
+  allowMermaid = false,
+}: {
+  children?: ReactNode
+  allowMermaid?: boolean
+}) {
+  const { code, language } = getCodeBlockInfo(children)
+
+  if (allowMermaid && language === 'mermaid') {
+    return <MermaidDiagram code={code} />
+  }
+
+  return <StyledCodeBlock code={code} language={language} />
+}
 
 /**
  * Shared MDX components for server-rendered docs and blogs. Fenced code is
@@ -9,17 +27,13 @@ import { ReactElement } from 'react'
  */
 export const markdownComponentsWithStyledCode: MDXComponents = {
   ...markdownComponents,
-  pre: ({ children }) => {
-    const child = children as ReactElement<{
-      className?: string
-      children?: string
-    }>
-    const className = child?.props?.className ?? ''
-    const language = className.includes('language-')
-      ? className.replace(/^language-/, '').split(/\s/)[0]
-      : undefined
-    const code = String(child?.props?.children ?? '').replace(/\n$/, '')
+  pre: ({ children }) => <StyledPre>{children}</StyledPre>,
+}
 
-    return <StyledCodeBlock code={code} language={language} />
-  },
+/**
+ * Blog components with fenced `mermaid` blocks rendered as diagrams.
+ */
+export const markdownComponentsWithBlogFeatures: MDXComponents = {
+  ...markdownComponentsWithStyledCode,
+  pre: ({ children }) => <StyledPre allowMermaid>{children}</StyledPre>,
 }

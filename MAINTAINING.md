@@ -1,68 +1,148 @@
 # Maintaining the Bluethroat Labs website
 
-This guide covers local development and the content workflow for publishing a
-series in both the **Reveries** catalog and the **Writeups** bookshelf.
+This guide covers the content workflow for the Sanity modules used on the
+website. Shared procedures live in [Reference](#reference) and are linked from
+each module instead of being repeated. Each Sanity module gets its own section
+below as it is documented.
 
-## Local setup
+## Contents
 
-### Prerequisites
+- [Content map](#content-map)
+- [Blogs / Reveries](#blogs-and-reveries)
+  - [Create or edit a Blog post](#create-or-edit-a-blog-post)
+  - [Add an iframe](#add-an-iframe)
+  - [Add LaTeX math](#add-latex-math)
+  - [Add Mermaid diagrams](#add-mermaid-diagrams)
+- [Writeups / the bookshelf](#writeups-and-the-bookshelf)
+  - [How Writeups relate to Blogs](#how-writeups-relate-to-blogs)
+  - [How the shelf handles series](#how-the-shelf-handles-series)
+  - [Shelf category filter](#shelf-category-filter)
+  - [Cover image ratio](#cover-image-ratio)
+  - [Add a Writeup Series](#add-a-writeup-series)
+  - [Add Writeup entries](#add-writeup-entries)
+  - [Keep Blogs and Writeups in sync](#keep-blogs-and-writeups-in-sync)
+  - [Release checklist](#release-checklist)
+- [Reference](#reference)
+  - [Preview a draft Blog post](#preview-a-draft-blog-post)
+  - [Publishing changes](#publishing-changes)
+- [Local development](#local-development)
 
-- Node.js 20.9 or newer
-- Yarn Classic (the repository uses a Yarn v1 lockfile)
-- Access to the Bluethroat Labs Sanity project
+## Content map
 
-### Install and run
+| Website view                                                       | Sanity documents               | Ordering                                                          |
+| ------------------------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------- |
+| `/reveries`, the homepage Reveries section, and `/reveries/<slug>` | `Blog`                         | `Published at`, newest first; the homepage shows the latest three |
+| Homepage **Our Work > Writeups** shelf                             | `Writeup Series` and `Writeup` | Manual order in Studio for both lists                             |
 
-1. Clone the repository and enter its directory.
-2. Create a local environment file:
+## Blogs / Reveries
 
-   ```sh
-   cp .env.example .env.local
-   ```
+- **Sanity document:** `Blog`
+- **Website surfaces:** `/reveries`, the homepage Reveries section, and
+  `/reveries/<slug>`
 
-3. Add the Sanity project values to `.env.local`:
+Blog documents create Reveries articles and cards. The **Content** field accepts
+Markdown/MDX and supports iframes, LaTeX math, and Mermaid diagrams. Before
+publishing any Blog change, check it with
+[Preview a draft Blog post](#preview-a-draft-blog-post), then follow
+[Publishing changes](#publishing-changes).
 
-   ```dotenv
-   NEXT_PUBLIC_SANITY_PROJECT_ID=<project-id>
-   NEXT_PUBLIC_SANITY_DATASET=<dataset-name>
-   ```
+### Create or edit a Blog post
 
-   `SANITY_API_TOKEN` and `DRAFT_ROUTE_SECRET` are only needed when testing the
-   protected draft-preview route. Obtain these values from a project
-   administrator; do not commit `.env.local` or share its secrets.
+Under **Blog**, open an existing document or create a new one:
 
-4. Install the locked dependencies and start the development server:
+- **Title**: the article title.
+- **Slug**: click **Generate** and choose the final slug before creating a
+  matching Writeup. See
+  [Keep Blogs and Writeups in sync](#keep-blogs-and-writeups-in-sync).
+- **Catalog Title**: optional shorter title for the `/reveries` card.
+- **Series Label**: set consistently when the article is part of a series, for
+  example `Part 1 of the dstack series`.
+- **Banner Image / Cover Image**, **Author**, **Published at**, **Content**, and
+  **SEO**: complete as needed.
+- **Categories**: add **Vulnerability Writeup** when the article should appear
+  behind the shelf's **View All Writeups** link. See
+  [Shelf category filter](#shelf-category-filter).
 
-   ```sh
-   yarn
-   yarn dev
-   ```
+### Add an iframe
 
-5. Open the site at [http://localhost:3000](http://localhost:3000) and Sanity
-   Studio at [http://localhost:3000/studio](http://localhost:3000/studio).
+Paste the `<iframe>` tag directly into **Content**, without code fences and with
+a blank line before and after it:
 
-If Studio cannot connect from localhost, add `http://localhost:3000` to the
-Sanity project's **API > CORS Origins** and allow credentials.
-
-Before opening a pull request, run:
-
-```sh
-yarn lint
-yarn build
+```mdx
+<iframe
+  src="https://www.youtube.com/embed/VIDEO_ID"
+  title="Product demo"
+  width="640"
+  height="360"
+/>
 ```
 
-The production build reads published content from the configured Sanity dataset,
-so it needs valid Sanity environment variables and network access.
+- `src`: required; must be an `https://` URL. Invalid or non-HTTPS URLs are not
+  rendered.
+- `title`: optional accessible label; defaults to `Embedded content`.
+- `width` and `height`: optional whole-number pixel sizes. `width` also accepts
+  a percentage. Omit `width` to fill the article column; omit `height` for a
+  16:9 fallback. Explicit widths shrink to fit smaller screens.
+- Only these four attributes are kept; all others are ignored.
 
-## How Reveries and the bookshelf relate
+To embed an HTML file uploaded to Sanity:
 
-The two views are backed by separate Sanity document types. They are not
-automatically synchronized.
+1. Upload the HTML file to Sanity and copy the file link Sanity provides.
+2. Paste that link as the iframe `src`:
 
-| Website view                                  | Sanity document                | Ordering                                                          |
-| --------------------------------------------- | ------------------------------ | ----------------------------------------------------------------- |
-| `/reveries` and the homepage Reveries section | `Blog`                         | `Published at`, newest first; the homepage shows the latest three |
-| Homepage **Our Work > Writeups** shelf        | `Writeup Series` and `Writeup` | Both lists use their manual order in Studio                       |
+```mdx
+<iframe
+  src="<sanity-file-link>"
+  title="Interactive demo"
+  width="640"
+  height="480"
+/>
+```
+
+Sanity HTML links are handled automatically, so their styles, scripts, and
+relative files work without extra setup. Any other `https://` link renders as a
+standard iframe.
+
+### Add LaTeX math
+
+Wrap inline math in single dollar signs, or put display math between double
+dollar signs:
+
+```mdx
+Inline: $E = mc^2$.
+
+$$
+\int_0^1 x^2 \, dx = \frac{1}{3}
+$$
+```
+
+Use `\$` for a literal dollar sign. A LaTeX syntax error appears as red error
+text showing the failing source.
+
+### Add Mermaid diagrams
+
+Use a fenced code block with the `mermaid` language:
+
+````mdx
+```mermaid
+flowchart LR
+  A[Sanity Studio] --> B[Blog post]
+  B --> C[Published page]
+```
+````
+
+Mermaid renders the block as an SVG diagram that follows the site's light and
+dark themes. Invalid syntax shows an error and the diagram source.
+
+## Writeups / the bookshelf
+
+- **Sanity documents:** `Writeup Series`, `Writeup`
+- **Website surface:** the homepage **Our Work > Writeups** shelf
+
+The shelf uses separate documents from Blogs and is not automatically
+synchronized with them.
+
+### How Writeups relate to Blogs
 
 A published Blog creates the article and its Reveries card. A published Writeup
 creates the corresponding book on the shelf. When an article should appear in
@@ -84,149 +164,50 @@ both places, maintain both documents as a pair.
 - A published series with no published Writeups is still shown with a count of
   zero. A Writeup with no series is not shown on any series shelf.
 
-## Add a new series of writeups
+### Shelf category filter
 
-Use the embedded Studio at `/studio` and complete these steps.
+The shelf's **View All Writeups** link opens the Reveries catalog with the
+**Vulnerability Writeup** category filter applied.
 
-### 1. Create the Writeup Series
+### Cover image ratio
+
+Use portrait cover images close to the rendered book ratio of `367:444` for both
+**Writeup Series** and **Writeup** covers to minimize cropping.
+
+### Add a Writeup Series
 
 Under **Writeup Series**, create a document with:
 
 - **Title**: the shared series name.
-- **Logo**: an optional square icon used for the series record.
-- **Cover Image**: required; use a portrait image close to the rendered book
-  ratio of 367:444 to minimize cropping.
-- **Description**: an optional Markdown description.
+- **Logo**: optional square icon for the series record.
+- **Cover Image**: required; use the [cover image ratio](#cover-image-ratio).
+- **Description**: optional Markdown description.
 
-Publish the document, then return to the **Writeup Series** list and drag it to
-the desired position. Every published series is available from the chooser, so
-it does not need to be moved to the first position to become visible.
+After [publishing](#publishing-changes), return to the **Writeup Series** list
+and drag the series to the desired position. Every published series is available
+from the chooser, so it does not need to be moved to the first position to
+become visible.
 
-### 2. Create each Reverie article
-
-Under **Blog**, create one document for each part of the series:
-
-- Set **Title** and generate the **Slug**.
-- Optionally set **Catalog Title** when the `/reveries` card needs a shorter
-  title than the article page.
-- Set **Series Label** consistently, for example `Part 1 of the dstack series`.
-- Add the banner/cover images, author, publication date, content, and SEO
-  fields.
-- Add the **Vulnerability Writeup** category when the article should be included
-  in the shelf's **View All Writeups** link. That link opens the Reveries
-  catalog with this category filter applied.
-- Publish the Blog and confirm that `/reveries/<slug>` opens successfully.
-
-Choose the final slug before creating its Writeup counterpart. Changing the slug
-later also requires updating the Writeup URL.
-
-### 3. Create the matching shelf entry
+### Add Writeup entries
 
 Under **Writeups**, create one document for every Blog that belongs on the
 shelf:
 
 - **Title**: normally the same as the Blog title.
 - **Logo**: optional; a square image works best on the book spine.
-- **Cover Image**: required; use a portrait image close to the rendered book
-  ratio of `367:444` to minimize cropping.
+- **Cover Image**: required; use the [cover image ratio](#cover-image-ratio).
 - **Description**: the short Markdown summary shown on the opened book.
-- **Series**: select the Writeup Series created above. This is required for the
-  item to be included in that series even though the schema currently labels the
-  field optional.
+- **Series**: select the Writeup Series. This is required for the item to be
+  included in that series even though the schema labels the field optional.
 - **Link to Full Writeup**: use the Blog's internal path exactly, for example
   `/reveries/my-article-slug`.
 
-Publish the Writeup, then arrange the Writeups list in the desired shelf order
-by dragging its items in Studio.
+After [publishing](#publishing-changes), arrange the Writeups list in the
+desired shelf order by dragging its items in Studio.
 
-## Embed iframes in a Blog post
+### Keep Blogs and Writeups in sync
 
-Iframe embeds are supported only in the **Content** field of **Blog** documents.
-They render in the protected draft preview and the published `/reveries/<slug>`
-page. The Sanity Studio preview does not render iframe embeds, so use the draft
-preview URL below to check them.
-
-### 1. Add the iframe markup
-
-In Studio, open the Blog document and edit **Content**. Paste the `<iframe>` tag
-directly into the Markdown/MDX, without code fences and with a blank line before
-and after it:
-
-```mdx
-<iframe
-  src="https://www.youtube.com/embed/VIDEO_ID"
-  title="Product demo"
-  width="640"
-  height="360"
-/>
-```
-
-- `src`: required; must be an `https://` URL. Invalid or non-HTTPS URLs are not
-  rendered.
-- `title`: optional, but provide a descriptive value for accessibility. It
-  defaults to `Embedded content`.
-- `width` and `height`: optional whole-number pixel sizes. `width` also accepts
-  a percentage such as `width="80%"`.
-- Only these four attributes are kept; any other attribute is ignored.
-
-If you omit `width`, the iframe fills the article column. If you omit `height`,
-it uses a 16:9 fallback. An explicit width is capped to the article width on
-smaller screens.
-
-### 2. Embed an HTML file uploaded to Sanity
-
-1. Upload the HTML file to Sanity and copy the file link Sanity provides.
-2. Paste that link as the iframe `src`:
-
-```mdx
-<iframe
-  src="<sanity-file-link>"
-  title="Interactive demo"
-  width="640"
-  height="480"
-/>
-```
-
-Sanity HTML links are handled automatically, so their styles, scripts, and
-relative files work without extra setup. Any other `https://` link renders as a
-standard iframe.
-
-### 3. Preview a draft and publish
-
-The Sanity Studio preview cannot show iframe embeds. To preview them in a draft
-Blog document:
-
-1. Open the Blog in Sanity Studio and copy the document ID from the Studio URL.
-2. Open the protected draft preview URL, replacing `<blog-id>` with that ID and
-   `<draft-route-secret>` with the draft route secret (ask a maintainer for the
-   secret):
-
-   ```text
-   https://bluethroatlabs.com/reveries/draft/<blog-id>?secret=<draft-route-secret>
-   ```
-
-   A missing or incorrect secret returns a 404 page. For local testing while
-   running `yarn dev`, use
-   `http://localhost:3000/reveries/draft/<blog-id>?secret=<draft-route-secret>`;
-   your local environment must have the matching `DRAFT_ROUTE_SECRET` and
-   `SANITY_API_TOKEN` values.
-
-3. Confirm that the iframe loads and sizes correctly at desktop and mobile
-   widths.
-4. Publish the Blog document and open `/reveries/<slug>` to verify the published
-   page.
-
-The code paths for iframe embeds are:
-
-- `src/components/markdown/markdown-iframe.tsx` for iframe parsing, sizing, and
-  sandboxing.
-- `src/lib/sanity/html-embed.ts` and
-  `src/app/embeds/sanity-html/[asset]/route.ts` for the Sanity HTML embed route.
-- `next.config.ts` for the frame CSP and embed route headers.
-
-## Keeping Reveries and Writeups in sync
-
-For every article that should be represented in both views, keep this mapping
+For every article that should appear in both views, keep this mapping
 consistent:
 
 | Blog field                     | Matching Writeup field or action                                             |
@@ -237,33 +218,100 @@ consistent:
 | `Cover Image` / `Banner Image` | Use matching branding; separate landscape and portrait assets are acceptable |
 | Published state                | Publish both documents; a draft in one collection does not hide the other    |
 
-Use this release checklist whenever adding, renaming, moving, or removing a
-series entry:
+When changing a Blog slug, update the matching Writeup URL in the same release.
+When unpublishing or deleting a Blog, also unpublish or delete its Writeup entry
+so the shelf cannot retain a stale or broken link.
+
+### Release checklist
+
+Use this checklist whenever adding, renaming, moving, or removing a series
+entry:
 
 1. Confirm the Blog is published and its `/reveries/<slug>` URL works.
 2. Confirm there is exactly one matching published Writeup.
-3. Confirm the Writeup URL matches the Blog slug, including the leading `/`.
-4. Confirm the Writeup points to the intended Writeup Series.
-5. Confirm the Blog has the **Vulnerability Writeup** category if it should
-   appear behind the shelf's **View All Writeups** link.
-6. Confirm the series' manual rank gives it the desired position in the series
-   chooser.
-7. Confirm the Blog's `Published at` value gives it the desired Reveries order.
-8. Confirm the Writeup's manual rank gives it the desired order within its
-   series.
-9. Compare the count shown on the series book with the number of published
+3. Confirm the Writeup's `Link to Full Writeup` matches the Blog slug, including
+   the leading `/`.
+4. Confirm the Writeup is assigned to the intended Writeup Series.
+5. Confirm the Blog follows the [Shelf category filter](#shelf-category-filter)
+   when it should appear behind **View All Writeups**.
+6. Confirm ordering follows
+   [How the shelf handles series](#how-the-shelf-handles-series) and the Blog's
+   `Published at` value gives it the desired Reveries order.
+7. Compare the count shown on the series book with the number of published
    Writeups expected in that series.
-10. Check `/reveries`, the homepage Reveries preview when relevant, and the
-    homepage **Our Work > Writeups** dialog on both desktop and mobile.
+8. Check `/reveries`, the homepage Reveries preview when relevant, and the
+   homepage **Our Work > Writeups** dialog on both desktop and mobile.
+9. Confirm slug, unpublishing, and deletion changes follow
+   [Keep Blogs and Writeups in sync](#keep-blogs-and-writeups-in-sync).
 
-When changing a slug, update the matching Writeup URL in the same release. When
-unpublishing or deleting an article, also unpublish or delete its Writeup entry
-so the shelf cannot retain a stale or broken link.
+## Reference
 
-The code paths that define this behavior are:
+Shared procedures used by multiple modules. Link to these sections from module
+instructions instead of repeating the steps.
 
-- `src/lib/sanity/reveries.ts` for Reveries queries and ordering.
-- `src/lib/sanity/writeups.tsx` for Writeup and Writeup Series queries.
-- `src/components/ui/bookshelf.tsx` for the series chooser, pagination, series
-  filtering, and shelf UI.
-- `src/lib/sanity/schemas/` for the Studio fields described above.
+### Preview a draft Blog post
+
+Use either option to check a draft **Blog** before publishing:
+
+- **Sanity Studio preview**: open the **Preview** tab in the Content editor.
+  Iframes, LaTeX math, and Mermaid diagrams all render here.
+- **Draft preview page**: use this when Studio preview does not render something
+  as expected or when you want to check the full article layout. Copy the Blog
+  document ID from the Studio URL and open:
+
+  ```text
+  https://bluethroatlabs.com/reveries/draft/<blog-id>?secret=<draft-route-secret>
+  ```
+
+  Ask a maintainer for the draft route secret. A missing or incorrect secret
+  returns a 404 page. For local testing with `yarn dev`, use
+  `http://localhost:3000/reveries/draft/<blog-id>?secret=<draft-route-secret>`
+  and set `DRAFT_ROUTE_SECRET` and `SANITY_API_TOKEN` in `.env.local` (see
+  [Local development](#local-development)).
+
+### Publishing changes
+
+Sanity saves your edits as drafts automatically. Changes only go live after you
+click **Publish** in Studio. After publishing, check the relevant public page
+using the verification steps in that module.
+
+## Local development
+
+Content maintainers can work entirely in the hosted Sanity Studio. These steps
+are only needed to run the website locally.
+
+1. Install Node.js 20.9 or newer and Yarn Classic.
+2. Clone the repository, create `.env.local` from `.env.example`, and add the
+   Sanity project values:
+
+   ```dotenv
+   NEXT_PUBLIC_SANITY_PROJECT_ID=<project-id>
+   NEXT_PUBLIC_SANITY_DATASET=<dataset-name>
+   ```
+
+   `SANITY_API_TOKEN` and `DRAFT_ROUTE_SECRET` are only needed to test the
+   protected draft-preview route. Obtain them from a project administrator and
+   do not commit `.env.local`.
+
+3. Install dependencies and start the development server:
+
+   ```sh
+   yarn
+   yarn dev
+   ```
+
+4. Open the site at [http://localhost:3000](http://localhost:3000) and Sanity
+   Studio at [http://localhost:3000/studio](http://localhost:3000/studio).
+
+If Studio cannot connect from localhost, add `http://localhost:3000` to the
+Sanity project's **API > CORS Origins** and allow credentials.
+
+Before opening a pull request, run:
+
+```sh
+yarn lint
+yarn build
+```
+
+The production build reads published content from the configured Sanity dataset,
+so it needs valid Sanity environment variables and network access.

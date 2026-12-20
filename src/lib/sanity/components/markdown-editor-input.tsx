@@ -1,12 +1,15 @@
 'use client'
 
 import {
+  memo,
   useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from 'react'
+import type { ReactNode } from 'react'
 import * as runtime from 'react/jsx-runtime'
 import { createPortal } from 'react-dom'
 import type { StringInputProps } from 'sanity'
@@ -18,12 +21,16 @@ import MDEditor, {
 } from '@uiw/react-md-editor'
 import { evaluate } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
+import remarkMath from 'remark-math'
+import rehypeKatex from 'rehype-katex'
 import rehypeSanitize from 'rehype-sanitize'
 import { markdownComponents } from '@/components/markdown/markdown-components'
 import {
   iframeComponents,
   iframeRehypePlugins,
 } from '@/components/markdown/markdown-iframe'
+import { MermaidDiagram } from '@/components/markdown/mermaid-diagram'
+import { getCodeBlockInfo } from '@/components/markdown/code-block-utils'
 import type { MDXComponents } from 'mdx/types'
 
 const EDITOR_PROPS: Partial<MDEditorProps> = {
@@ -37,14 +44,38 @@ const EDITOR_PROPS: Partial<MDEditorProps> = {
   },
 }
 
-// Studio-safe overrides: replace StyledCodeBlock (which uses next-themes) with plain pre/code
-const studioComponents: MDXComponents = {
-  ...markdownComponents,
-  pre: ({ children }) => (
+function StudioPre({
+  children,
+  allowMermaid = false,
+}: {
+  children?: ReactNode
+  allowMermaid?: boolean
+}) {
+  const { code, language } = getCodeBlockInfo(children)
+
+  if (allowMermaid && language === 'mermaid') {
+    return <MermaidDiagram code={code} />
+  }
+
+  return (
     <pre className="my-6 overflow-x-auto rounded bg-[#1F1F1F] p-4 font-mono text-sm text-[#CACACA]">
       {children}
     </pre>
-  ),
+  )
+}
+
+const StudioCodePre = ({ children }: { children?: ReactNode }) => (
+  <StudioPre>{children}</StudioPre>
+)
+
+const StudioMermaidPre = ({ children }: { children?: ReactNode }) => (
+  <StudioPre allowMermaid>{children}</StudioPre>
+)
+
+// Studio-safe overrides: replace StyledCodeBlock (which uses next-themes) with plain pre/code
+const studioComponents: MDXComponents = {
+  ...markdownComponents,
+  pre: StudioCodePre,
   code: ({ children, className }) => {
     if (className?.includes('language-')) return <code>{children}</code>
     return (
@@ -55,17 +86,43 @@ const studioComponents: MDXComponents = {
   },
 }
 
-const blogStudioComponents: MDXComponents = {
+const studioComponentsWithIframes: MDXComponents = {
   ...studioComponents,
   ...iframeComponents,
 }
 
-function MarkdownPreview({
+const studioComponentsWithMermaid: MDXComponents = {
+  ...studioComponents,
+  pre: StudioMermaidPre,
+}
+
+const studioComponentsWithIframesAndMermaid: MDXComponents = {
+  ...studioComponentsWithIframes,
+  pre: StudioMermaidPre,
+}
+
+function getStudioComponents(
+  allowIframes: boolean,
+  allowMermaid: boolean
+): MDXComponents {
+  if (allowIframes && allowMermaid) {
+    return studioComponentsWithIframesAndMermaid
+  }
+  if (allowIframes) return studioComponentsWithIframes
+  if (allowMermaid) return studioComponentsWithMermaid
+  return studioComponents
+}
+
+const MarkdownPreview = memo(function MarkdownPreview({
   content,
   allowIframes,
+  allowMath,
+  allowMermaid,
 }: {
   content: string
   allowIframes: boolean
+  allowMath: boolean
+  allowMermaid: boolean
 }) {
   const [MDXContent, setMDXContent] = useState<React.ComponentType<{
     components: MDXComponents
@@ -81,9 +138,11 @@ function MarkdownPreview({
     let cancelled = false
     evaluate(content, {
       ...(runtime as Parameters<typeof evaluate>[1]),
-      remarkPlugins: [remarkGfm],
+      remarkPlugins: [remarkGfm, ...(allowMath ? [remarkMath] : [])],
       remarkRehypeOptions: { clobberPrefix: '' },
-      rehypePlugins: allowIframes ? iframeRehypePlugins : [rehypeSanitize],
+      rehypePlugins: allowIframes
+        ? [...iframeRehypePlugins, ...(allowMath ? [rehypeKatex] : [])]
+        : [rehypeSanitize, ...(allowMath ? [rehypeKatex] : [])],
     })
       .then(({ default: Comp }) => {
         if (!cancelled) {
@@ -100,7 +159,7 @@ function MarkdownPreview({
     return () => {
       cancelled = true
     }
-  }, [content, allowIframes])
+  }, [content, allowIframes, allowMath, allowMermaid])
 
   if (error) {
     return (
@@ -119,13 +178,13 @@ function MarkdownPreview({
   }
 
   return (
-    <div className="bg-background p-4 wrap-break-word">
+    <div className="bg-background p-4 wrap-break-word [&_.katex-display]:overflow-x-auto [&_.katex-display]:overflow-y-hidden">
       <MDXContent
-        components={allowIframes ? blogStudioComponents : studioComponents}
+        components={getStudioComponents(allowIframes, allowMermaid)}
       />
     </div>
   )
-}
+})
 
 const PORTAL_CONTAINER_ID = 'sanity-markdown-editor-portal-root'
 
@@ -159,7 +218,13 @@ export function MarkdownEditorInput({
   onChange,
   readOnly,
   allowIframes = false,
-}: StringInputProps & { allowIframes?: boolean }) {
+  allowMath = false,
+  allowMermaid = false,
+}: StringInputProps & {
+  allowIframes?: boolean
+  allowMath?: boolean
+  allowMermaid?: boolean
+}) {
   const editorRef = useRef<RefMDEditor>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [previewMode, setPreviewMode] = useState<PreviewType>('edit')
@@ -223,17 +288,27 @@ export function MarkdownEditorInput({
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [])
 
+  const editorComponents = useMemo<NonNullable<MDEditorProps['components']>>(
+    () => ({
+      preview: (source) => (
+        <MarkdownPreview
+          content={source}
+          allowIframes={allowIframes}
+          allowMath={allowMath}
+          allowMermaid={allowMermaid}
+        />
+      ),
+    }),
+    [allowIframes, allowMath, allowMermaid]
+  )
+
   const editor = (
     <MDEditor
       ref={editorRef}
       value={value}
       onChange={handleChange}
       {...EDITOR_PROPS}
-      components={{
-        preview: (source) => (
-          <MarkdownPreview content={source} allowIframes={allowIframes} />
-        ),
-      }}
+      components={editorComponents}
       preview={previewMode}
       hideToolbar={readOnly}
       fullscreen={isFullscreen}
@@ -266,5 +341,5 @@ export function MarkdownEditorInput({
 }
 
 export function BlogMarkdownEditorInput(props: StringInputProps) {
-  return <MarkdownEditorInput {...props} allowIframes />
+  return <MarkdownEditorInput {...props} allowIframes allowMath allowMermaid />
 }
