@@ -42,7 +42,9 @@ export function BlogRenderer({ markdown, metadata }: BlogRendererProps) {
         <AuthorByline author={metadata.author} />
       </div>
 
-      {markdown?.trim() ? <MarkdownRenderer content={markdown} /> : null}
+      {markdown?.trim() ? (
+        <MarkdownRenderer content={markdown} allowIframes />
+      ) : null}
     </div>
   )
 }

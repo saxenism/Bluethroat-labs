@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import rehypeSanitize from 'rehype-sanitize'
 import rehypeSlug from 'rehype-slug'
 import { markdownComponentsWithStyledCode } from './markdown-components-with-styled-code'
+import { iframeComponents, iframeRehypePlugins } from './markdown-iframe'
 import { cn } from '@/lib/utils'
 import type { MDXComponents } from 'mdx/types'
 
@@ -14,6 +15,7 @@ interface MarkdownRendererProps {
   components?: MDXComponents
   /** Enable anchor slugs on headings (default: false). */
   withSlug?: boolean
+  allowIframes?: boolean
 }
 
 /**
@@ -25,13 +27,17 @@ export async function MarkdownRenderer({
   className = '',
   components,
   withSlug = false,
+  allowIframes = false,
 }: MarkdownRendererProps) {
   if (!content?.trim()) return null
 
   const { default: MDXContent } = await evaluate(content, {
     ...(runtime as Parameters<typeof evaluate>[1]),
     remarkPlugins: [remarkGfm],
-    rehypePlugins: [...(withSlug ? [rehypeSlug] : []), rehypeSanitize],
+    rehypePlugins: [
+      ...(withSlug ? [rehypeSlug] : []),
+      ...(allowIframes ? iframeRehypePlugins : [rehypeSanitize]),
+    ],
     remarkRehypeOptions: {
       // No prefix here so only rehype-sanitize adds "user-content-" once to ids.
       // Hash links stay as #fn-1; we scroll to user-content-fn-1 via client script
@@ -42,6 +48,7 @@ export async function MarkdownRenderer({
 
   const mergedComponents: MDXComponents = {
     ...(markdownComponentsWithStyledCode as MDXComponents),
+    ...(allowIframes ? iframeComponents : {}),
     ...components,
   }
 

@@ -1,6 +1,10 @@
 import type { NextConfig } from 'next'
 import createMDX from '@next/mdx'
 import withPlaiceholder from '@plaiceholder/next'
+import {
+  sanityHtmlEmbedPath,
+  sanityHtmlSandbox,
+} from './src/lib/sanity/html-embed'
 
 const withMDX = createMDX({})
 
@@ -16,7 +20,7 @@ const contentSecurityPolicy = [
   "img-src 'self' data: blob: https://cdn.sanity.io https://lh3.googleusercontent.com",
   "font-src 'self' data: https://fonts.gstatic.com",
   "connect-src 'self' https://*.api.sanity.io https://*.apicdn.sanity.io https://cdn.sanity.io https://sanity-cdn.com https://vitals.vercel-insights.com wss://*.api.sanity.io",
-  "frame-src 'self' https://calendar.app.google https://vercel.live",
+  "frame-src 'self' https:",
   "manifest-src 'self'",
   "worker-src 'self' blob:",
   'upgrade-insecure-requests',
@@ -26,6 +30,18 @@ const studioCsp = contentSecurityPolicy.replace(
   "script-src 'self' 'unsafe-inline'",
   "script-src 'self' 'unsafe-inline' 'unsafe-eval'"
 )
+
+const htmlEmbedCsp = [
+  'default-src https: data: blob:',
+  'base-uri https:',
+  "frame-ancestors 'self'",
+  `sandbox ${sanityHtmlSandbox}`,
+  "object-src 'none'",
+  "script-src https: data: blob: 'unsafe-inline' 'unsafe-eval'",
+  "style-src https: data: blob: 'unsafe-inline'",
+  'connect-src https: wss: data: blob:',
+  'form-action https:',
+].join('; ')
 
 const nextConfig: NextConfig = {
   pageExtensions: ['js', 'jsx', 'md', 'mdx', 'ts', 'tsx'],
@@ -73,6 +89,13 @@ const nextConfig: NextConfig = {
             },
           ]
         : []),
+      {
+        source: `${sanityHtmlEmbedPath}/:asset`,
+        headers: [
+          { key: 'X-Frame-Options', value: 'SAMEORIGIN' },
+          { key: 'Content-Security-Policy', value: htmlEmbedCsp },
+        ],
+      },
     ]
   },
 }

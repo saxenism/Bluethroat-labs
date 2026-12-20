@@ -20,6 +20,10 @@ import { evaluate } from '@mdx-js/mdx'
 import remarkGfm from 'remark-gfm'
 import rehypeSanitize from 'rehype-sanitize'
 import { markdownComponents } from '@/components/markdown/markdown-components'
+import {
+  iframeComponents,
+  iframeRehypePlugins,
+} from '@/components/markdown/markdown-iframe'
 import type { MDXComponents } from 'mdx/types'
 
 const EDITOR_PROPS: Partial<MDEditorProps> = {
@@ -31,7 +35,6 @@ const EDITOR_PROPS: Partial<MDEditorProps> = {
     placeholder: 'Write in Markdown…',
     'aria-label': 'Markdown content',
   },
-  components: { preview: (source) => <MarkdownPreview content={source} /> },
 }
 
 // Studio-safe overrides: replace StyledCodeBlock (which uses next-themes) with plain pre/code
@@ -52,7 +55,18 @@ const studioComponents: MDXComponents = {
   },
 }
 
-function MarkdownPreview({ content }: { content: string }) {
+const blogStudioComponents: MDXComponents = {
+  ...studioComponents,
+  ...iframeComponents,
+}
+
+function MarkdownPreview({
+  content,
+  allowIframes,
+}: {
+  content: string
+  allowIframes: boolean
+}) {
   const [MDXContent, setMDXContent] = useState<React.ComponentType<{
     components: MDXComponents
   }> | null>(null)
@@ -69,7 +83,7 @@ function MarkdownPreview({ content }: { content: string }) {
       ...(runtime as Parameters<typeof evaluate>[1]),
       remarkPlugins: [remarkGfm],
       remarkRehypeOptions: { clobberPrefix: '' },
-      rehypePlugins: [rehypeSanitize],
+      rehypePlugins: allowIframes ? iframeRehypePlugins : [rehypeSanitize],
     })
       .then(({ default: Comp }) => {
         if (!cancelled) {
@@ -86,7 +100,7 @@ function MarkdownPreview({ content }: { content: string }) {
     return () => {
       cancelled = true
     }
-  }, [content])
+  }, [content, allowIframes])
 
   if (error) {
     return (
@@ -106,7 +120,9 @@ function MarkdownPreview({ content }: { content: string }) {
 
   return (
     <div className="bg-background p-4 wrap-break-word">
-      <MDXContent components={studioComponents} />
+      <MDXContent
+        components={allowIframes ? blogStudioComponents : studioComponents}
+      />
     </div>
   )
 }
@@ -138,8 +154,12 @@ function getOrCreatePortalContainer(): HTMLDivElement {
  * Custom markdown field input using @uiw/react-md-editor.
  * Fullscreen opens in a portal: sibling of document-panel-portal when present, else body. Escape exits.
  */
-export function MarkdownEditorInput(props: StringInputProps) {
-  const { value = '', onChange, readOnly } = props
+export function MarkdownEditorInput({
+  value = '',
+  onChange,
+  readOnly,
+  allowIframes = false,
+}: StringInputProps & { allowIframes?: boolean }) {
   const editorRef = useRef<RefMDEditor>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const [previewMode, setPreviewMode] = useState<PreviewType>('edit')
@@ -209,6 +229,11 @@ export function MarkdownEditorInput(props: StringInputProps) {
       value={value}
       onChange={handleChange}
       {...EDITOR_PROPS}
+      components={{
+        preview: (source) => (
+          <MarkdownPreview content={source} allowIframes={allowIframes} />
+        ),
+      }}
       preview={previewMode}
       hideToolbar={readOnly}
       fullscreen={isFullscreen}
@@ -238,4 +263,8 @@ export function MarkdownEditorInput(props: StringInputProps) {
         )}
     </>
   )
+}
+
+export function BlogMarkdownEditorInput(props: StringInputProps) {
+  return <MarkdownEditorInput {...props} allowIframes />
 }

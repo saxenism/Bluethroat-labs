@@ -1,5 +1,5 @@
 import type { ArrayRule, StringRule } from '@sanity/types'
-import { MarkdownEditorInput } from '@/lib/sanity/components/markdown-editor-input'
+import { BlogMarkdownEditorInput } from '@/lib/sanity/components/markdown-editor-input'
 
 const blog = {
   name: 'blog',
@@ -91,7 +91,7 @@ const blog = {
       name: 'content',
       title: 'Content',
       type: 'string',
-      components: { input: MarkdownEditorInput },
+      components: { input: BlogMarkdownEditorInput },
       validation: (Rule: StringRule) => Rule.required(),
     },
     {

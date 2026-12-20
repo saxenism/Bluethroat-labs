@@ -139,6 +139,91 @@ shelf:
 Publish the Writeup, then arrange the Writeups list in the desired shelf order
 by dragging its items in Studio.
 
+## Embed iframes in a Blog post
+
+Iframe embeds are supported only in the **Content** field of **Blog** documents.
+They render in the protected draft preview and the published `/reveries/<slug>`
+page. The Sanity Studio preview does not render iframe embeds, so use the draft
+preview URL below to check them.
+
+### 1. Add the iframe markup
+
+In Studio, open the Blog document and edit **Content**. Paste the `<iframe>` tag
+directly into the Markdown/MDX, without code fences and with a blank line before
+and after it:
+
+```mdx
+<iframe
+  src="https://www.youtube.com/embed/VIDEO_ID"
+  title="Product demo"
+  width="640"
+  height="360"
+/>
+```
+
+- `src`: required; must be an `https://` URL. Invalid or non-HTTPS URLs are not
+  rendered.
+- `title`: optional, but provide a descriptive value for accessibility. It
+  defaults to `Embedded content`.
+- `width` and `height`: optional whole-number pixel sizes. `width` also accepts
+  a percentage such as `width="80%"`.
+- Only these four attributes are kept; any other attribute is ignored.
+
+If you omit `width`, the iframe fills the article column. If you omit `height`,
+it uses a 16:9 fallback. An explicit width is capped to the article width on
+smaller screens.
+
+### 2. Embed an HTML file uploaded to Sanity
+
+1. Upload the HTML file to Sanity and copy the file link Sanity provides.
+2. Paste that link as the iframe `src`:
+
+```mdx
+<iframe
+  src="<sanity-file-link>"
+  title="Interactive demo"
+  width="640"
+  height="480"
+/>
+```
+
+Sanity HTML links are handled automatically, so their styles, scripts, and
+relative files work without extra setup. Any other `https://` link renders as a
+standard iframe.
+
+### 3. Preview a draft and publish
+
+The Sanity Studio preview cannot show iframe embeds. To preview them in a draft
+Blog document:
+
+1. Open the Blog in Sanity Studio and copy the document ID from the Studio URL.
+2. Open the protected draft preview URL, replacing `<blog-id>` with that ID and
+   `<draft-route-secret>` with the draft route secret (ask a maintainer for the
+   secret):
+
+   ```text
+   https://bluethroatlabs.com/reveries/draft/<blog-id>?secret=<draft-route-secret>
+   ```
+
+   A missing or incorrect secret returns a 404 page. For local testing while
+   running `yarn dev`, use
+   `http://localhost:3000/reveries/draft/<blog-id>?secret=<draft-route-secret>`;
+   your local environment must have the matching `DRAFT_ROUTE_SECRET` and
+   `SANITY_API_TOKEN` values.
+
+3. Confirm that the iframe loads and sizes correctly at desktop and mobile
+   widths.
+4. Publish the Blog document and open `/reveries/<slug>` to verify the published
+   page.
+
+The code paths for iframe embeds are:
+
+- `src/components/markdown/markdown-iframe.tsx` for iframe parsing, sizing, and
+  sandboxing.
+- `src/lib/sanity/html-embed.ts` and
+  `src/app/embeds/sanity-html/[asset]/route.ts` for the Sanity HTML embed route.
+- `next.config.ts` for the frame CSP and embed route headers.
+
 ## Keeping Reveries and Writeups in sync
 
 For every article that should be represented in both views, keep this mapping
