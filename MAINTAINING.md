@@ -134,6 +134,11 @@ flowchart LR
 Mermaid renders the block as an SVG diagram that follows the site's light and
 dark themes. Invalid syntax shows an error and the diagram source.
 
+If you add custom Mermaid styles, such as `classDef` or `style` directives, make
+sure they remain readable in both light and dark themes. Explicit colors
+override Mermaid's automatic theme, so avoid hard-coded light-only or dark-only
+colors and check the diagram in both themes.
+
 ## Writeups / the bookshelf
 
 - **Sanity documents:** `Writeup Series`, `Writeup`
