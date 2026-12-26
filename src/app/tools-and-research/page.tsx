@@ -1,28 +1,27 @@
 import type { Metadata } from 'next'
-import { StickyNavbar } from '@/components/layout/sticky-navbar'
-import { SiteShell } from '@/components/layout/site-shell'
-import { Footer } from '@/components/layout/footer'
 import { ToolsResearchHub } from '@/components/tools-and-research/tools-research-hub'
 import { BASE_URL } from '@/lib/constants'
+
+export const viewport = { viewportFit: 'cover' } as const
 
 export const metadata: Metadata = {
   title: 'Tools & Research',
   description:
-    'Free tools and practical research from Bluethroat Labs for safer work in Web3.',
+    'Explore security tools, research, cloud agents and bug report triage from Bluethroat Labs.',
   alternates: { canonical: '/tools-and-research' },
   openGraph: {
     type: 'website',
     url: '/tools-and-research',
     title: 'Tools & Research | Bluethroat Labs',
     description:
-      'Free tools and practical research from Bluethroat Labs for safer work in Web3.',
+      'Explore security tools, research, cloud agents and bug report triage from Bluethroat Labs.',
     images: [{ url: '/og-image.png', width: 1200, height: 630 }],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Tools & Research | Bluethroat Labs',
     description:
-      'Free tools and practical research from Bluethroat Labs for safer work in Web3.',
+      'Explore security tools, research, cloud agents and bug report triage from Bluethroat Labs.',
     images: ['/og-image.png'],
   },
 }
@@ -34,7 +33,7 @@ const collectionJsonLd = {
   name: 'Tools & Research | Bluethroat Labs',
   url: `${BASE_URL}/tools-and-research`,
   description:
-    'Free tools and practical research from Bluethroat Labs for safer work in Web3.',
+    'Explore security tools, research, cloud agents and bug report triage from Bluethroat Labs.',
   publisher: {
     '@type': 'Organization',
     '@id': `${BASE_URL}/#organization`,
@@ -44,16 +43,12 @@ const collectionJsonLd = {
 
 export default function ToolsAndResearchPage() {
   return (
-    <SiteShell>
+    <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
       />
-      <StickyNavbar />
-      <main>
-        <ToolsResearchHub />
-        <Footer />
-      </main>
-    </SiteShell>
+      <ToolsResearchHub />
+    </>
   )
 }
