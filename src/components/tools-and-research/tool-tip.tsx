@@ -5,7 +5,12 @@ import {
   useState,
   type Ref,
 } from 'react'
-import { emblem, projects, type ProjectId } from '@/lib/tools-and-research'
+import {
+  emblem,
+  projects,
+  statusLabels,
+  type ProjectId,
+} from '@/lib/tools-and-research'
 import { Emblem } from './emblem'
 type Anchor =
   | { mode: 'point'; x: number; y: number }
@@ -106,7 +111,7 @@ export function ToolTip({ ref }: { ref: Ref<ShowTip> }) {
             </span>
           </span>
           <span className="self-start border bg-[#1a1a1a] px-[7px] py-[5px] text-[11px] leading-none font-semibold tracking-[.04em] uppercase">
-            {p.status === 'soon' ? 'Coming soon' : 'Live'}
+            {statusLabels[p.status]}
           </span>
         </div>
         <p className="px-4 pt-3.5 text-[11.5px] font-semibold tracking-[.04em] text-[#737373] uppercase">

@@ -2,9 +2,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { preload } from 'react-dom'
 import { fetchMap, mapAssets } from './world/assets'
-import { projectIds, projects, type ProjectId } from '@/lib/tools-and-research'
+import {
+  projectIds,
+  projects,
+  statusLabels,
+  type ProjectId,
+} from '@/lib/tools-and-research'
 import { FloatingEmblem } from './emblem'
-import { MapHeader } from './map-header'
+import { StickyNavbar } from '@/components/layout/sticky-navbar'
 import { ToolPanels } from './tool-panels'
 import { ToolTip, type ShowTip } from './tool-tip'
 
@@ -22,8 +27,11 @@ type Navigation = {
 }
 const marker =
   'group absolute top-0 left-0 flex flex-col items-center gap-0.5 px-2.5 pt-1.5 font-instrumental opacity-0 will-change-[transform,opacity] after:absolute after:bottom-0 after:left-1/2 after:w-px after:bg-[#2e2e2e] focus-visible:outline focus-visible:outline-[#2e2e2e] focus-visible:outline-offset-2'
+const labelHalo =
+  '[--label-halo:-1px_0_1px_white,1px_0_1px_white,0_-1px_1px_white,0_1px_1px_white,0_0_2px_white,0_0_4px_white]'
 const lettering =
-  'uppercase max-[901px]:max-w-[10.5em] max-[901px]:text-center max-[901px]:leading-[1.15] min-[901px]:whitespace-nowrap'
+  labelHalo +
+  ' pl-[.24em] tracking-[.24em] text-[#c23416] uppercase [-webkit-text-stroke:.028em_currentColor] max-[901px]:text-[14px] max-[901px]:max-w-[10.5em] max-[901px]:text-center max-[901px]:leading-[1.15] min-[901px]:whitespace-nowrap'
 const control =
   'grid size-[46px] place-items-center bg-[#0a0a0a] text-[20px] leading-none transition-colors hover:bg-[#292929] focus-visible:outline focus-visible:-outline-offset-5 focus-visible:outline-current max-[901px]:size-[42px]'
 export function ToolsResearchHub() {
@@ -85,7 +93,7 @@ export function ToolsResearchHub() {
   return (
     <main
       ref={root}
-      className="fixed inset-0 isolate overflow-hidden bg-[#e4e4e4] font-mono leading-[normal] text-[#fafafa] select-none [--bar:64px] [--border:#2e2e2e] [--edge:24px] [--fs:clamp(15px,0.25vw_+_12px,18px)] [--nav:48px] [--px:clamp(24px,2.6vw,44px)] [--py:clamp(30px,2.7vw,44px)] max-[901px]:[--bar:calc(54px+env(safe-area-inset-bottom))] max-[700px]:[--edge:0px] max-[700px]:[--px:18px] max-[700px]:[--py:26px] lg:[--nav:72px] xl:[--edge:calc((100vw-1280px)/2)] 2xl:[--edge:calc((100vw-1536px)/2)] motion-reduce:[&_*]:transition-none!"
+      className="fixed inset-0 isolate overflow-hidden bg-[#e4e4e4] font-mono leading-[normal] text-[#fafafa] select-none [--bar:64px] [--edge:24px] [--fs:clamp(15px,0.25vw_+_12px,18px)] [--nav:50px] [--px:clamp(24px,2.6vw,44px)] [--py:clamp(30px,2.7vw,44px)] max-[901px]:[--bar:calc(54px+env(safe-area-inset-bottom))] max-[700px]:[--edge:0px] max-[700px]:[--px:18px] max-[700px]:[--py:26px] lg:[--nav:74px] xl:[--edge:calc((100vw-1280px)/2)] 2xl:[--edge:calc((100vw-1536px)/2)] motion-reduce:[&_*]:transition-none!"
     >
       <canvas
         tabIndex={0}
@@ -109,14 +117,19 @@ export function ToolsResearchHub() {
             <span
               className={
                 lettering +
-                ' pl-[.24em] text-[17px] tracking-[.24em] text-[#dc4019] transition-[color,text-shadow] duration-300 [--glow:.55] [text-shadow:0_0_1px_#7a1a0673,0_0_2px_#f0f0f0,0_0_3px_#f0f0f0,0_0_5px_#f0f0f0,0_0_11px_rgba(255,92,28,var(--glow)),0_0_22px_rgba(255,96,32,calc(var(--glow)*.7)),0_0_40px_rgba(255,124,64,calc(var(--glow)*.4))] group-[.hov]:text-[#ea4514] group-[.hov]:[--glow:.95] group-[.on]:text-[#ea4514] group-[.on]:[--glow:.95] max-[901px]:text-[14px]'
+                ' text-[17px] transition-[color,text-shadow] duration-300 [--glow:.14] [text-shadow:0_0_1px_#7a1a0673,var(--label-halo),0_0_11px_rgba(255,92,28,var(--glow)),0_0_22px_rgba(255,96,32,calc(var(--glow)*.7)),0_0_40px_rgba(255,124,64,calc(var(--glow)*.4))] group-[.hov]:text-[#ea4514] group-[.hov]:[--glow:.95] group-[.on]:text-[#ea4514] group-[.on]:[--glow:.95]'
               }
             >
               {projects[id].name}
             </span>
-            {projects[id].status === 'soon' && (
-              <span className="text-[13px] text-[#282828]/62 [text-shadow:0_0_4px_#e4e4e4,0_0_8px_#e4e4e4]">
-                coming soon
+            {projects[id].status !== 'live' && (
+              <span
+                className={
+                  labelHalo +
+                  ' text-[13px] text-[#292929] [-webkit-text-stroke:.018em_currentColor] [text-shadow:var(--label-halo)]'
+                }
+              >
+                {statusLabels[projects[id].status]}
               </span>
             )}
           </button>
@@ -128,14 +141,16 @@ export function ToolsResearchHub() {
           <span
             className={
               lettering +
-              ' pl-[.28em] text-[14px] tracking-[.28em] text-[#161616] [text-shadow:0_0_2px_#f0f0f0,0_0_4px_#f0f0f0,0_0_8px_#f0f0f0,0_0_14px_#f0f0f0d9]'
+              ' text-[16px] [text-shadow:0_0_1px_#7a1a0673,var(--label-halo)]'
             }
           >
             Bluethroat Labs
           </span>
         </div>
       </div>
-      <MapHeader />
+      <div className="bg-background text-foreground fixed inset-x-0 top-0 z-10 [&>nav]:border-x">
+        <StickyNavbar />
+      </div>
       <div
         inert={open || status === 'failed'}
         className="fixed top-[calc(var(--nav)+24px)] right-24 z-2 flex flex-col gap-2 transition-opacity duration-400 inert:pointer-events-none inert:opacity-0 max-[901px]:top-[calc(var(--nav)+12px)] max-[901px]:right-[calc(var(--edge)+12px)]"

@@ -34,7 +34,8 @@ const uniforms = {
   uPx: { value: 1 },
   uCamDist: { value: 1500 },
   uCamPos: { value: new Vector3() },
-  uFog: { value: new Vector2(1752, 1960) },
+  uMapSize: { value: new Vector2() },
+  uFog: { value: new Vector2() },
   uSel: { value: null },
   uHover: { value: null },
   uSelAmt: { value: 0 },
@@ -53,6 +54,7 @@ uniform vec3 uPaper;
 uniform vec3 uRed;
 uniform float uPx;
 uniform float uCamDist;
+uniform vec2 uMapSize;
 uniform vec2 uFog;
 uniform vec3 uBg;
 uniform vec3 uSea;
@@ -113,7 +115,7 @@ float eastFog(vec2 mp, float h) {
   // a fog bank over the uncharted east, land and sea alike: a broken, drifting edge and slow billows
   if (mp.x < uFog.x - 170.0) return 0.0;
   float x = mp.x + (fbm2(mp * 0.008 + vec2(uTime * 0.012, 0.0)) - 0.5) * 240.0;
-  float f = smoothstep(uFog.x, uFog.y, x) * (0.8 - 0.2 * smoothstep(20.0, 90.0, h)) + 0.2 * smoothstep(1910.0, 2040.0, x);
+  float f = smoothstep(uFog.x, uFog.y, x) * (0.8 - 0.2 * smoothstep(20.0, 90.0, h)) + 0.2 * smoothstep(uMapSize.x - 90.0, uMapSize.x + 40.0, x);
   f *= 0.8 + 0.3 * fbm2(mp * 0.015 - vec2(uTime * 0.02, 0.0));
   return clamp(f, 0.0, 0.96);
 }
@@ -121,7 +123,7 @@ float eastFog(vec2 mp, float h) {
 const regionGLSL = `
 vec3 regionWash(vec3 col, vec2 mp, float k) {
   if (uSelAmt <= 0.0 && uHoverAmt <= 0.0) return col;   // nothing washed: skip the two mask reads (same for every pixel)
-  vec2 uvM = mp / vec2(2000.0, 1125.0);
+  vec2 uvM = mp / uMapSize;
   vec2 S2 = texture2D(uSel, uvM).rg, H2 = texture2D(uHover, uvM).rg;
   float sRim = clamp(S2.r - S2.g, 0.0, 1.0), hRim = clamp(H2.r - H2.g, 0.0, 1.0);
   col = mix(col, mix(col * vec3(1.0, 0.93, 0.9), uRedB, 0.2), S2.r * uSelAmt * k);
@@ -178,6 +180,7 @@ function inkMaterial(
     f.uniforms.uRed = uniforms.uRed
     f.uniforms.uPx = uniforms.uPx
     f.uniforms.uCamDist = uniforms.uCamDist
+    f.uniforms.uMapSize = uniforms.uMapSize
     f.uniforms.uFog = uniforms.uFog
     f.uniforms.uBg = uniforms.uBg
     f.uniforms.uSea = uniforms.uSea
@@ -260,8 +263,8 @@ uniform sampler2D uSel; uniform float uSelAmt; uniform sampler2D uHover; uniform
           float rk = smoothstep(0.6, 0.86, rf) * uRim * mix(1.0, 0.55, smoothstep(500.0, 2200.0, uCamDist));
           col = mix(col, mix(col, uInk, 0.7), rk * 0.8);
         }
-        col = regionWash(col, vWPos.xz + vec2(1000.0, 562.5), 0.7);
-        float fg = eastFog(vWPos.xz + vec2(1000.0, 562.5), vWPos.y);
+        col = regionWash(col, vWPos.xz + (uMapSize * 0.5), 0.7);
+        float fg = eastFog(vWPos.xz + (uMapSize * 0.5), vWPos.y);
         col = mix(col, uBg, fg);
         outgoingLight = col;
         #include <opaque_fragment>`

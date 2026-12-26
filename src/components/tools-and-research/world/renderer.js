@@ -1,3 +1,4 @@
+import { simulationRate } from './motion'
 import { clearAnimals } from './actors'
 import { clearFarms } from './farms'
 import { loadWorld, world, groundHeight, mapX, mapY } from './world'
@@ -55,6 +56,8 @@ export async function startWorld(
     stencil: false,
   })
   loadWorld(assets)
+  uniforms.uMapSize.value.set(world.W, world.H)
+  uniforms.uFog.value.set(1752, 1960)
   performance.mark('b:world')
   renderer.outputColorSpace = LinearSRGBColorSpace
   const fixedDpr = params.get('dpr') ? +params.get('dpr') : 0
@@ -234,7 +237,7 @@ export async function startWorld(
   controls.screenSpacePanning = false
   controls.zoomToCursor = true
   controls.minDistance = 5
-  controls.maxDistance = 2300
+  controls.maxDistance = 4450
   controls.zoomSpeed = 1.1
   controls.mouseButtons = {
     LEFT: MOUSE.PAN,
@@ -250,7 +253,6 @@ export async function startWorld(
     camera,
     controls,
     renderer,
-    scene,
     root,
     signal,
     panel,
@@ -271,17 +273,23 @@ export async function startWorld(
   let elapsed = 0
   const focus = new Vector3()
   const forward = new Vector3()
+  // In the overview the sun covers the whole continent. Only small moving
+  // objects change the shadow texture while the camera is stationary.
+  const shadowEye = new Vector3()
+  const shadowTarget = new Vector3()
+  let lastShadow = -1
   let firstFrame = true
   function renderFrame(delta) {
-    elapsed += delta
+    const tick = delta * simulationRate
+    elapsed += tick
     uniforms.uTime.value = elapsed
     sea.y = 0.18 * Math.sin(elapsed * 0.21) + 0.06 * Math.sin(elapsed * 0.53)
     terrainUniforms.uSeaY.value = sea.y
-    navigation.update(delta, elapsed)
+    navigation.update(delta)
     controls.update(delta)
     const target = controls.target
-    target.x = Math.min(1000, Math.max(-1000, target.x))
-    target.z = Math.min(562, Math.max(-562, target.z))
+    target.x = MathUtils.clamp(target.x, -world.W / 2, world.W / 2)
+    target.z = MathUtils.clamp(target.z, -world.H / 2, world.H / 2)
     const elevation = Math.max(groundHeight(mapX(target.x), mapY(target.z)), 0)
     target.y += (elevation - target.y) * Math.min(1, delta * 4)
     const distance = camera.position.distanceTo(target)
@@ -319,17 +327,28 @@ export async function startWorld(
       0,
       target.z + (heading.z / length) * distance * 0.55
     )
-    center.x = MathUtils.clamp(center.x, -1000, 1000)
-    center.z = MathUtils.clamp(center.z, -562, 562)
+    center.x = MathUtils.clamp(center.x, -world.W / 2, world.W / 2)
+    center.z = MathUtils.clamp(center.z, -world.H / 2, world.H / 2)
     if (distance > 1200) center.set(0, 0, 0)
     sun.target.position.copy(center)
     sun.position.copy(center).addScaledVector(direction, extent + 400)
     sun.shadow.normalBias = 0.25 + extent * 0.0006
     terrainLOD.update(camera, innerHeight)
-    flora.update(delta, elapsed, camera, distance)
-    life.update(delta, elapsed, camera, distance)
-    places.update(delta, elapsed, camera, distance)
-    clouds.update(delta, elapsed, camera)
+    flora.update(tick, elapsed, camera, distance)
+    life.update(tick, elapsed, camera, distance)
+    places.update(tick, elapsed, camera, distance)
+    clouds.update(tick, elapsed, camera)
+    renderer.shadowMap.autoUpdate =
+      !complete ||
+      distance < 1500 ||
+      elapsed - lastShadow >= 1 / 12 ||
+      shadowEye.distanceToSquared(camera.position) > 0.01 ||
+      shadowTarget.distanceToSquared(target) > 0.01
+    if (renderer.shadowMap.autoUpdate) {
+      lastShadow = elapsed
+      shadowEye.copy(camera.position)
+      shadowTarget.copy(target)
+    }
     post.render(scene, camera)
     if (firstFrame) {
       firstFrame = false

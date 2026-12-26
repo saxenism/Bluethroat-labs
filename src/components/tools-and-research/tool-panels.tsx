@@ -3,6 +3,7 @@ import {
   emblem,
   projects,
   projectIds,
+  statusLabels,
   type ProjectId,
 } from '@/lib/tools-and-research'
 import { Emblem, useEngraved } from './emblem'
@@ -86,6 +87,9 @@ export function ToolPanels({ id, open, select }: Props) {
     const delay = wasOpen.current ? 40 : 200
     wasOpen.current = open
     if (!open) return
+    left.current
+      ?.querySelector('[aria-current="true"]')
+      ?.scrollIntoView({ block: 'nearest' })
     const rightPanel = right.current!
     const mark = rightPanel.querySelector<HTMLElement>('[data-icon]')!
     setSize(mark.offsetWidth || 44)
@@ -189,9 +193,13 @@ export function ToolPanels({ id, open, select }: Props) {
                 <h3 className="font-instrumental text-[length:calc(var(--fs)*2.1)] leading-none max-[700px]:text-[26px]">
                   {p.name}
                 </h3>
-                <p className="mt-[.55em] truncate text-[length:calc(var(--fs)*.84)] text-[#a9a9a9]">
-                  {p.kind}
-                  {p.status === 'soon' ? ' · Coming soon' : ''}
+                <p className="mt-[.55em] text-[length:calc(var(--fs)*.84)] text-balance text-[#a9a9a9]">
+                  <span>{p.kind}</span>
+                  {p.status !== 'live' && (
+                    <span className="whitespace-nowrap before:mr-2 before:content-['·'] max-[700px]:hidden">
+                      {statusLabels[p.status]}
+                    </span>
+                  )}
                 </p>
               </div>
               <button

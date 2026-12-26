@@ -1,3 +1,5 @@
+import { speed, shuttle, path, tidePeriod } from './motion'
+import { buildHarbor } from './harbor'
 import {
   Vector3,
   Matrix4,
@@ -25,12 +27,12 @@ import {
 import {
   worldX,
   groundHeight,
+  roadHeight,
   worldZ,
   seededRandom,
   world,
   mapX,
   mapY,
-  shoreDistance,
   sampleHeight,
 } from './world'
 import {
@@ -126,21 +128,11 @@ function* buildLife(parent, camera, quality, places) {
   const creature = seaCreature(
     parent,
     animations,
-    addRipple(165, 395, 0, 0),
+    addRipple(-9999, 0, 0, 0),
     particles
   )
-  const d = [
-    addRipple(-9999, 0, 0, 0),
-    addRipple(-9999, 0, 0, 0),
-    addRipple(-9999, 0, 0, 0),
-  ]
-  const f = [
-    addRipple(-9999, 0, 0, 1),
-    addRipple(-9999, 0, 0, 1),
-    addRipple(-9999, 0, 0, 1),
-    addRipple(-9999, 0, 0, 1),
-    addRipple(-9999, 0, 0, 1),
-  ]
+  const d = Array.from({ length: 4 }, () => addRipple(-9999, 0, 0, 0))
+  const f = Array.from({ length: 5 }, () => addRipple(-9999, 0, 0, 1))
   let g = 0
   const v = Array.from({ length: 5 }, () =>
     particles.emitter(vector(0, -999, 0), {
@@ -167,6 +159,7 @@ function* buildLife(parent, camera, quality, places) {
   yield 'life:sea'
   const fleet = ships(parent, animations, d)
   animateCraft(parent, animations)
+  buildHarbor(parent, animations, places, traderModel, addRipple)
   const cannons = batteries(parent, animations, fleet, y, particles, places)
   yield 'life:rockets'
   rockets(parent, animations, places?.puffs)
@@ -399,14 +392,19 @@ uniform float uTime;`
 }
 function birds(parent, animations, n) {
   const i = birdGeometry()
-  const c = new Float32Array(406)
+  const destinations = world.regions.filter(
+    (region) => region.id !== 'bluethroat'
+  )
+  const perched = 170 + destinations.length
+  const count = perched + 26
+  const c = new Float32Array(count * 2)
   const l = seededRandom(31)
-  for (let V = 0; V < 203; V++) {
+  for (let V = 0; V < count; V++) {
     c[V * 2] = l() * tau
-    c[V * 2 + 1] = V >= 177 ? 0 : 16 + l() * 8
+    c[V * 2 + 1] = V >= perched ? 0 : 16 + l() * 8
   }
   i.setAttribute('aFlap', new InstancedBufferAttribute(c, 2))
-  const u = new InstancedMesh(i, flockMaterial(), 203)
+  const u = new InstancedMesh(i, flockMaterial(), count)
   u.castShadow = true
   u.frustumCulled = false
   parent.add(u)
@@ -446,15 +444,15 @@ function birds(parent, animations, n) {
     R.compose(K, P, F)
     u.setMatrixAt(V, R)
   }
-  const b = world.regions
-    .filter((V) => V.id !== 'bluethroat')
-    .map((V) =>
-      groundPoint(V.anchor[0], V.anchor[1], V.id === 'tee-handbook' ? 44 : 22)
-    )
-  const k = Array.from({ length: 7 }, (V, K) => ({
+  const b = destinations.map((V) =>
+    groundPoint(V.anchor[0], V.anchor[1], V.id === 'tee-handbook' ? 44 : 22)
+  )
+  const k = Array.from({ length: b.length }, (V, K) => ({
     d: b[K % b.length],
-    t: K / 7,
-    speed: 0.022 + l() * 0.008,
+    t: K / b.length,
+    speed:
+      (speed.eagle * (0.8 + l() * 0.25)) /
+      (2 * Math.max(1, d.distanceTo(b[K]))),
   }))
   const _ = new InstancedMesh(
     mergeParts([
@@ -470,7 +468,7 @@ function birds(parent, animations, n) {
       ],
     ]),
     inkMaterial(null, { vertexColors: true, hatch: 0 }),
-    7
+    b.length
   )
   _.frustumCulled = false
   parent.add(_)
@@ -489,7 +487,7 @@ function birds(parent, animations, n) {
       ])
   }
   D.forEach(([V, K], et) => {
-    T(177 + et, V, vector(Math.cos(K), 0.15, -Math.sin(K)), 0, f * 0.9)
+    T(perched + et, V, vector(Math.cos(K), 0.15, -Math.sin(K)), 0, f * 0.9)
   })
   let C = 0
   const L = (V, K, et, nt) =>
@@ -544,7 +542,7 @@ function birds(parent, animations, n) {
       if (st.y < W + 14) p.y += (W + 14 - st.y) * 2
       pt.addScaledVector(p, V)
       const Y = pt.length()
-      const z = MathUtils.clamp(Y, 10, 22)
+      const z = MathUtils.clamp(Y, speed.eagle, speed.eagle * 1.8)
       pt.multiplyScalar(z / Y)
       st.addScaledVector(pt, V)
       T(J, st, pt, MathUtils.clamp(-p.x * 0, -0.6, 0.6))
@@ -738,10 +736,10 @@ function ships(parent, animations, n) {
   const s = inkMaterial(null, { vertexColors: true, hatch: 0.9 })
   const o = []
   ;[
-    [460, 0],
-    [600, 0.33],
-    [760, 0.66],
-    [540, 0.5],
+    [974, 0],
+    [1004, 0.33],
+    [1072, 0.66],
+    [1039, 0.5],
   ].forEach(([a, c], l) => {
     const u = new Mesh(i, s)
     u.castShadow = true
@@ -750,7 +748,7 @@ function ships(parent, animations, n) {
       m: u,
       y0: a,
       ph: c,
-      speed: 0.012 + l * 0.002,
+      speed: (speed.patrol * (0.85 + l * 0.05)) / (tau * 53),
       x: 0,
       y: 0,
       slot: n[l],
@@ -759,29 +757,16 @@ function ships(parent, animations, n) {
   animations.push((a, c) => {
     for (const l of o) {
       const u = (c * l.speed + l.ph) % 1
-      let d
-      let f
-      if (u < 0.55) {
-        const p = u / 0.55
-        d = 20 + p * 420
-        f = l.y0 + Math.sin(p * 5) * 20
-      } else if (u < 0.7) {
-        const p = (u - 0.55) / 0.15
-        d = 440 + Math.sin(p * Math.PI) * 40
-        f = l.y0 + (1 - Math.cos(p * Math.PI)) * 32
-      } else {
-        const p = (u - 0.7) / 0.3
-        d = 440 - p * 420
-        f = l.y0 + 64 - Math.sin(p * 4) * 16
-      }
+      const phase = u * Math.PI * 2
+      const d = 246 + Math.sin(phase) * 53
+      const f = l.y0 - Math.cos(phase) * 12
       const { x: g, y: v } = l
       l.x = d
       l.y = f
       const y = Math.atan2(f - v, d - g)
-      const m = Math.min(1, Math.min(u, 1 - u) * 14)
       l.m.position.set(
         worldX(d),
-        sea.y - 1.2 + Math.sin(c * 1.3 + l.ph * 9) * 0.25 - (1 - m) * 9,
+        sea.y - 1.2 + Math.sin(c * 1.3 + l.ph * 9) * 0.25,
         worldZ(f)
       )
       l.m.rotation.set(
@@ -790,7 +775,7 @@ function ships(parent, animations, n) {
         Math.sin(c * 0.9 + l.ph) * 0.05
       )
       if (l.slot) l.slot.set(d, f, 0, 0)
-      l.alive = m > 0.8
+      l.alive = true
     }
   })
   return o
@@ -840,7 +825,7 @@ function boatModel() {
   ])
   return mergeParts(t)
 }
-function traderModel() {
+function traderModel(squareRig = false, size = 0) {
   const t = []
   const e = new SphereGeometry(1, 18, 8, 0, tau, Math.PI / 2, Math.PI / 2)
   t.push([e, '#8a7058', transform(0, 1.4, 0, 0, 0, 0, 6.4, 1.7, 1.9)])
@@ -877,27 +862,94 @@ function traderModel() {
     colors.woodDark,
     transform(0.8, 6.3, 0, 0, 0, -0.12),
   ])
-  t.push([
-    cylinder(0.1, 0.12, 15, 5),
-    colors.woodDark,
-    transform(0.6, 8.6, 0.25, 0, 0, -1.08),
-  ])
-  const n = new Shape([
-    new Vector2(6.6, 12.4),
-    new Vector2(-6.2, 5.2),
-    new Vector2(3.8, 2),
-  ])
-  t.push([
-    new ExtrudeGeometry(n, { depth: 0.06, bevelEnabled: false }),
-    ivory,
-    transform(0, 0, 0.3),
-  ])
+  if (squareRig) {
+    addRigging(t, 0.6, 3.8, 4.25, 3.25, 0.78, 10, [
+      [0.1, colors.red],
+      [0.9, ivory],
+    ])
+    addRigging(t, 1.1, 8.35, 2.65, 2.35, 0.52, 8, [[1, ivory]])
+    const [cloth, color] = pennant(2.9, 1)
+    t.push([cloth, color, transform(1.35, 11, 0)])
+    for (const side of [-1, 1]) {
+      t.push([
+        cylinder(0.035, 0.035, 8, 4),
+        colors.woodDark,
+        transform(1, 5.45, side * 0.92, side * -0.22),
+      ])
+    }
+  } else {
+    t.push([
+      cylinder(0.1, 0.12, 15, 5),
+      colors.woodDark,
+      transform(0.6, 8.6, 0.25, 0, 0, -1.08),
+    ])
+    const n = new Shape([
+      new Vector2(6.6, 12.4),
+      new Vector2(-6.2, 5.2),
+      new Vector2(3.8, 2),
+    ])
+    t.push([
+      new ExtrudeGeometry(n, { depth: 0.06, bevelEnabled: false }),
+      ivory,
+      transform(0, 0, 0.3),
+    ])
+  }
+  if (size) {
+    // Raised stern cabin and two rows of strapped cargo abaft the mast.
+    t.push([box(2.2, 1.25, 2.6), colors.wood, transform(-4.35, 3.45, 0)])
+    t.push([box(2.5, 0.2, 2.85), darkWood, transform(-4.35, 4.12, 0)])
+    for (const side of [-1, 1]) {
+      for (const x of [-4.9, -4.25, -3.6])
+        t.push([
+          box(0.36, 0.5, 0.1),
+          colors.ink,
+          transform(x, 3.57, side * 1.31),
+        ])
+      for (let i = 0; i < 2 + size; i++) {
+        const x = -2.85 + i * 0.8
+        for (let row = 0; row < (size === 2 && i < 3 ? 2 : 1); row++) {
+          t.push([
+            box(0.76, 0.69, 0.78),
+            colors.thatch,
+            transform(x, 1.83 + row * 0.7, side * 0.66),
+          ])
+          t.push([
+            box(0.1, 0.73, 0.81),
+            darkWood,
+            transform(x, 1.83 + row * 0.7, side * 0.66),
+          ])
+        }
+      }
+    }
+    if (size === 2) {
+      t.push([
+        cylinder(0.09, 0.14, 5.8, 6),
+        darkWood,
+        transform(-4.35, 6.85, 0),
+      ])
+      addRigging(t, -4.35, 5.2, 3.7, 2.25, 0.5, 8, [
+        [0.85, ivory],
+        [0.15, colors.red],
+      ])
+    } else {
+      const sail = new Shape([
+        new Vector2(-4.35, 4.35),
+        new Vector2(0.7, 10.2),
+        new Vector2(-0.35, 4.35),
+      ])
+      t.push([
+        new ExtrudeGeometry(sail, { depth: 0.06, bevelEnabled: false }),
+        ivory,
+        transform(0, 0, 0),
+      ])
+    }
+  }
   for (let i = 0; i < 3; i++)
     addFigure(
       t,
-      -4.8 + i * 1.6,
+      size ? 1.6 + i * 0.65 : -4.8 + i * 1.6,
       1.5,
-      (i - 1) * 0.6,
+      size ? -0.92 : (i - 1) * 0.6,
       0.95,
       i % 2 ? '#d9ccad' : ivory
     )
@@ -905,7 +957,11 @@ function traderModel() {
     t.push([
       box(0.8, 0.7, 0.8),
       '#cdb48a',
-      transform(2.4 + (i % 2) * 0.9, 1.75, i < 2 ? -0.5 : 0.5),
+      transform(
+        (squareRig ? 0 : 2.4) + (i % 2) * 0.9,
+        1.75,
+        i < 2 ? -0.5 : 0.5
+      ),
     ])
   return mergeParts(t)
 }
@@ -915,52 +971,42 @@ export function clearCraft() {
 }
 function animateCraft(parent, animations) {
   const n = inkMaterial(null, { vertexColors: true, hatch: 0.8 })
-  const i = (c) => {
-    for (let l = 760; l > 480; l -= 0.5)
-      if (shoreDistance(l, c) < -2) return l - 4
-    return 600
-  }
   const s = boatModel()
   const o = [
-    [598, 0, 120],
-    [668, 0.37, 150],
-    [742, 0.71, 105],
+    [638, 0, 120],
+    [674, 0.37, 63],
+    [726, 0.71, 51],
   ].map(([c, l, u]) => {
     const d = new Mesh(s, n)
     d.castShadow = true
     parent.add(d)
-    return { m: d, y: c, ph: l, reach: u, x0: i(c) }
+    const start = l ? 472 : 205
+    const track = path([
+      [start, c],
+      [start - u * 0.6, c + 5],
+      [start - u, c],
+      [start - u - 8, c + 8],
+      [start - u, c + 16],
+      [start - u * 0.55, c + 12],
+      [start, c],
+    ])
+    return { m: d, track, ph: l }
   })
   const r = new Mesh(traderModel(), n)
   r.castShadow = true
   parent.add(r)
   const a = { m: r, x: 0, y: 0 }
   craft.trader = a
+  const voyage = shuttle(440, speed.merchant, 4, 0.2, 14)
+  const pt = vector(),
+    dir = vector()
   animations.push((c, l) => {
     for (const v of o) {
-      const y = (l * 0.011 + v.ph) % 1
-      let m
-      let p = v.y
-      let E
-      if (y < 0.12) {
-        m = v.x0
-        E = Math.PI
-      } else if (y < 0.5) {
-        const x = MathUtils.smoothstep((y - 0.12) / 0.38, 0, 1)
-        m = v.x0 - x * v.reach
-        p += Math.sin(x * 4) * 6
-        E = Math.PI
-      } else if (y < 0.62) {
-        const x = (y - 0.5) / 0.12
-        m = v.x0 - v.reach - Math.sin(x * Math.PI) * 10
-        p += (1 - Math.cos(x * Math.PI)) * 8
-        E = Math.PI + x * Math.PI
-      } else {
-        const x = MathUtils.smoothstep((y - 0.62) / 0.38, 0, 1)
-        m = v.x0 - v.reach * (1 - x)
-        p += 16 - x * 16 + Math.sin(x * 3) * 4
-        E = 0
-      }
+      const fraction = ((l * speed.boat) / v.track.getLength() + v.ph) % 1
+      v.track.getPointAt(fraction, pt)
+      v.track.getTangentAt(fraction, dir)
+      const { x: m, z: p } = pt
+      const E = Math.atan2(dir.z, dir.x)
       v.m.position.set(
         worldX(m),
         sea.y - 0.15 + Math.sin(l * 1.7 + v.ph * 7) * 0.18,
@@ -972,10 +1018,9 @@ function animateCraft(parent, animations) {
         Math.sin(l * 1.1 + v.ph) * 0.05
       )
     }
-    const u = (l * 0.008 + 0.2) % 1
-    const d = u < 0.5 ? u * 2 : 2 - u * 2
-    const f = 30 + MathUtils.smoothstep(d, 0, 1) * 440
-    const g = 228 + Math.sin(d * 6) * 12
+    const { u: d } = voyage(l)
+    const f = 30 + d * 440
+    const g = 1192 + Math.sin(d * 6) * 12
     if (Math.hypot(f - a.x, g - a.y) > 0.0001)
       a.hdg = Math.atan2(g - a.y, f - a.x)
     a.x = f
@@ -1070,9 +1115,9 @@ function rocketModel() {
 }
 function batteries(parent, animations, n, i, s, o) {
   const r = [
-    [622, 404],
-    [690, 808],
-    [612, 520],
+    [368, 937],
+    [401, 974],
+    [428, 993],
   ]
   const l = vector(-Math.cos(0.62), Math.sin(0.62), 0)
   const u = vector(Math.sin(0.62), Math.cos(0.62), 0)
@@ -1276,7 +1321,7 @@ function batteries(parent, animations, n, i, s, o) {
         C.cyc = K
         const nt = n.filter((st) => st.alive)
         const J = nt.length ? nt[Math.floor((D * 7) % nt.length)] : null
-        C.aim = J ? [J.x + 22, J.y] : [C.x - 240, C.y + 20]
+        C.aim = J ? [J.x + 4, J.y] : [C.x - 240, C.y + 20]
         for (const st of C.rockets) {
           st.fired = false
           st.flying = false
@@ -1733,8 +1778,8 @@ function eagle(parent, animations) {
   parent.add(E)
   const P = { x: 1880, y: 560 }
   const S = (_, D) => {
-    const C = _ * 0.07
-    const L = Math.max(0, Math.sin(_ * 0.045)) ** 6
+    const C = (_ * speed.eagle) / 340
+    const L = Math.max(0, Math.sin(C * 0.64)) ** 6
     const V = P.x + Math.sin(C) * 95 - L * 120
     const K = P.y + Math.sin(C * 2) * 170
     const et = Math.max(sampleHeight(V, K), 0)
@@ -1971,12 +2016,12 @@ function seaCreature(parent, animations, n, i) {
   y.burst = 0
   y.on = () => (y.burst > 0 ? 1 : 0)
   let m = -99
-  const p = 165
-  const E = 395
+  const { x: p, y: E } = world.icons.find((icon) => icon.kind === 'serpent')
   const x = -0.4
   animations.push((M, R) => {
-    const P = p + Math.sin(R * 0.05) * 30
-    const S = E + Math.cos(R * 0.05) * 20
+    const phase = (R * speed.serpent) / 30
+    const P = p + Math.sin(phase) * 30
+    const S = E + Math.cos(phase) * 20
     const F = Math.cos(x)
     const T = Math.sin(x)
     a.forEach((K, et) => {
@@ -2081,7 +2126,7 @@ function parade(parent, animations, n, i) {
   const f = new Euler()
   const g = vector(1, 1, 1)
   const v = vector()
-  const y = 3.2
+  const y = speed.walk
   const m = [
     ['drum', 0, 0],
     ['foot', 2.6, -0.9],
@@ -2249,7 +2294,7 @@ function parade(parent, animations, n, i) {
         const rt = W.dir > 0 ? ft : ft + Math.PI
         const O = ht - Math.sin(ft) * z.side
         const I = at + Math.cos(ft) * z.side
-        const ct = Math.max(groundHeight(O, I), 0)
+        const ct = roadHeight(O, I)
         if (z.type === 'ele') {
           z.it.p.set(worldX(O), ct, worldZ(I))
           z.it.rot = -rt
@@ -2468,8 +2513,9 @@ function bath(parent, animations, n, i, s) {
 function animateWalker(t, e) {
   const { people: n, walker: i } = e
   const s = world.footprints
+  const period = tidePeriod()
   t.push((o, r) => {
-    const a = (r / 26) % 1
+    const a = (r / period) % 1
     const l = Math.min(1, a * 1.6) * (s.length - 1)
     const u = Math.min(s.length - 2, Math.floor(l))
     const d = l - u

@@ -16,9 +16,10 @@ import {
   findRegion,
 } from './world'
 import { uniforms } from './materials'
-import { regionOutline } from './overlays'
 const views = {
   'tee-handbook': [330, -12, 50, [0, 20]],
+  grimoire: [300, -16, 52, [0, 10]],
+  bluetriage: [306, 18, 57, [0, 10]],
   blueskills: [230, 18, 54, [0, 6]],
   bluemask: [260, -25, 52, [-30, 0]],
   bluepaper: [230, 20, 55, [0, 0]],
@@ -26,27 +27,21 @@ const views = {
   bluegate: [300, 62, 60, [30, 0]],
 }
 const landmarks = new Set(['bluethroat'])
+const wideCourts = new Set(['grimoire', 'bluetriage'])
 const overviewPose = {
-  target: new Vector3(286, 0, 40),
-  dist: 1740,
-  az: -6,
+  target: new Vector3(55, 0, 30),
+  dist: 2200,
+  az: -4,
   polar: 50,
 }
 const easeInOut = (t) =>
   t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2
-function createNavigation({
-  camera,
-  controls,
-  renderer,
-  scene,
-  root,
-  signal,
-  panel,
-}) {
+function createNavigation({ camera, controls, renderer, root, signal, panel }) {
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)')
   const find = (selector) => root.querySelector(selector)
   const listen = (target, type, handler, options) =>
     target.addEventListener(type, handler, { ...options, signal })
-  const navHeight = () => (innerWidth >= 1024 ? 72 : 48)
+  const navHeight = () => (innerWidth >= 1024 ? 74 : 50)
   const list = find('[aria-label="Tools"] ol')
   const compass = find('[aria-label="Back to the whole map"]')
   const hint = find('[data-hint]')
@@ -66,6 +61,9 @@ function createNavigation({
             cy: (navHeight() + innerHeight - right.offsetHeight) / 2,
           }
         : {
+            width:
+              right.offsetLeft -
+              (innerWidth >= 1200 ? left.offsetLeft + left.offsetWidth : 0),
             cx:
               ((innerWidth >= 1200 ? left.offsetLeft + left.offsetWidth : 0) +
                 right.offsetLeft) /
@@ -83,8 +81,8 @@ function createNavigation({
   const byId = Object.fromEntries(regions.map((region) => [region.id, region]))
   const makeMask = () => {
     const maskCanvas = document.createElement('canvas')
-    maskCanvas.width = 1024
-    maskCanvas.height = 576
+    maskCanvas.width = Math.ceil((world.NX - 1) / 2)
+    maskCanvas.height = Math.ceil((world.NY - 1) / 2)
     const texture = new CanvasTexture(maskCanvas)
     texture.minFilter = LinearFilter
     texture.magFilter = LinearFilter
@@ -103,7 +101,7 @@ function createNavigation({
   const drawMask = (mask, region) => {
     if (mask.id === (region?.id ?? null)) return
     mask.id = region?.id ?? null
-    mask.ctx.clearRect(0, 0, 1024, 576)
+    mask.ctx.clearRect(0, 0, mask.c.width, mask.c.height)
     if (region) {
       const fillPolygons = (color, blur) => {
         mask.ctx.fillStyle = color
@@ -112,8 +110,14 @@ function createNavigation({
           mask.ctx.beginPath()
           polygon.forEach(([x, y], index) =>
             index
-              ? mask.ctx.lineTo(x * 0.512, y * 0.512)
-              : mask.ctx.moveTo(x * 0.512, y * 0.512)
+              ? mask.ctx.lineTo(
+                  (x * mask.c.width) / world.W,
+                  (y * mask.c.height) / world.H
+                )
+              : mask.ctx.moveTo(
+                  (x * mask.c.width) / world.W,
+                  (y * mask.c.height) / world.H
+                )
           )
           mask.ctx.closePath()
           mask.ctx.fill()
@@ -128,13 +132,6 @@ function createNavigation({
     }
     mask.t.needsUpdate = true
   }
-  const outlines = Object.fromEntries(
-    regions.map((region) => {
-      const outline = regionOutline(region)
-      scene.add(outline)
-      return [region.id, outline]
-    })
-  )
   // React owns the label contents. Only projected positions and visibility
   // are written in the frame loop.
   const markers = world.regions.map((region) => {
@@ -319,6 +316,11 @@ function createNavigation({
     { passive: true }
   )
   listen(window, 'keydown', (event) => {
+    if (
+      event.defaultPrevented ||
+      find('#site-mobile-menu')?.getAttribute('aria-hidden') === 'false'
+    )
+      return
     if (event.key === 'Escape') {
       dismiss()
       deselect()
@@ -368,13 +370,29 @@ function createNavigation({
     measurePanels()
     const [distance, azimuth, polar, [dx, dy]] = views[id]
     const [x, y] = region.anchor
+    // Use the resting panel bounds, even while panels are sliding into view.
+    // Leave room under the phone navbar for the tall domes and pediment.
+    const court = wideCourts.has(id)
+    const phone = innerWidth < 700
+    const fit = !court
+      ? 1
+      : phone
+        ? 1.12
+        : MathUtils.clamp(
+            (innerHeight * 0.59) / (gap?.width ?? innerWidth),
+            1,
+            1.82
+          )
+    const focusY = y + dy - (court && phone ? 14 : 0)
     flyTo(
       new Vector3(
         worldX(x + dx),
-        Math.max(groundHeight(x + dx, y + dy), 0),
-        worldZ(y + dy)
+        Math.max(groundHeight(x + dx, focusY), 0),
+        worldZ(focusY)
       ),
-      distance * (innerWidth < 700 ? 1.5 : innerWidth < 1200 ? 1.25 : 1.35),
+      distance *
+        fit *
+        (innerWidth < 700 ? 1.5 : innerWidth < 1200 ? 1.25 : 1.35),
       azimuth,
       polar
     )
@@ -402,16 +420,21 @@ function createNavigation({
       .forEach((button) => button.setAttribute('aria-current', false))
     const url = new URL(location.href)
     url.searchParams.delete('project')
+    url.searchParams.delete('region')
     history.replaceState(null, '', url)
     document.dispatchEvent(new CustomEvent('region:select', { detail: null }))
   }
   const overview = () => {
     const aspect = innerWidth / innerHeight
-    if (aspect >= 0.8) return overviewPose
+    if (aspect >= 0.8)
+      return {
+        ...overviewPose,
+        dist: Math.max(overviewPose.dist, 3320 / aspect),
+      }
     const halfWidth = Math.tan(MathUtils.degToRad(camera.fov / 2)) * aspect
     return {
-      target: new Vector3(80, 0, 20),
-      dist: MathUtils.clamp(600 / halfWidth, 1800, 3500),
+      target: new Vector3(90, 0, 0),
+      dist: MathUtils.clamp(755 / halfWidth, 2900, 4450),
       az: -90,
       polar: 30,
     }
@@ -419,9 +442,6 @@ function createNavigation({
   function resetView(duration) {
     const pose = overview()
     flyTo(pose.target.clone(), pose.dist, pose.az, pose.polar, duration)
-  }
-  if (matchMedia('(pointer: coarse)').matches) {
-    controls.maxDistance = 3600
   }
   function zoom(factor) {
     const relative = camera.position.clone().sub(controls.target)
@@ -450,15 +470,16 @@ function createNavigation({
     const hop = Math.min(1.2, (travel / Math.max(pose.radius, distance)) * 0.9)
     flight = {
       t: 0,
-      dur:
-        duration ??
-        MathUtils.clamp(
-          1.2 +
-            travel / 900 +
-            Math.abs(Math.log(distance / pose.radius)) * 0.35,
-          1.2,
-          3.2
-        ),
+      dur: reducedMotion.matches
+        ? 0.001
+        : (duration ??
+          MathUtils.clamp(
+            1.2 +
+              travel / 900 +
+              Math.abs(Math.log(distance / pose.radius)) * 0.35,
+            1.2,
+            3.2
+          )),
       t0: from,
       t1: target,
       r0: pose.radius,
@@ -488,15 +509,12 @@ function createNavigation({
     deselect,
     overview: resetView,
     start() {
-      camera.position.set(0, 2350, 260)
+      camera.position.set(0, 4100, 260)
       controls.target.set(0, 0, 0)
       controls.update()
       const params = new URLSearchParams(location.search)
       const id = params.get('project') || params.get('region')
-      if (
-        params.get('still') !== null ||
-        matchMedia('(prefers-reduced-motion: reduce)').matches
-      ) {
+      if (params.get('still') !== null || reducedMotion.matches) {
         resetView(0.001)
         if (id && byId[id]) autoOpen = setTimeout(() => select(id), 50)
         return
@@ -508,7 +526,7 @@ function createNavigation({
       const center = gap
       const targetX = center ? center.cx - innerWidth / 2 : 0
       const targetY = center ? center.cy - innerHeight / 2 : 0
-      const smoothing = Math.min(1, delta * 3.2)
+      const smoothing = reducedMotion.matches ? 1 : Math.min(1, delta * 3.2)
       offset.x += (targetX - offset.x) * smoothing
       offset.y += (targetY - offset.y) * smoothing
       if (Math.abs(offset.x) + Math.abs(offset.y) > 0.3)
@@ -560,49 +578,60 @@ function createNavigation({
         Math.abs(projection.x) < 1.2 &&
         Math.abs(projection.y) < 1.2
       const fade =
+        (marker.region === selected && wideCourts.has(selected.id)
+          ? MathUtils.smoothstep(distance, 800, 1100)
+          : 1) *
         MathUtils.smoothstep(distance, 70, 190) *
-        (1 - MathUtils.smoothstep(distance, 3900, 4500))
+        (1 - MathUtils.smoothstep(distance, 5100, 5900))
       marker.opacity =
         (visible ? fade : 0) *
         (1 - MathUtils.smoothstep(uniforms.uMist.value.x, 0.3, 0.75))
       marker.width ||= marker.element.offsetWidth || 120
       marker.height ||= marker.element.offsetHeight || 40
       marker.x = ((projection.x + 1) / 2) * width
-      marker.y = ((1 - projection.y) / 2) * height
+      marker.y =
+        ((1 - projection.y) / 2) * height + (width < 700 && !selected ? 23 : 0)
     }
     const minX = (marker) => marker.width / 2 + 6
-    const maxX = (marker) => width - marker.width / 2 - 6
+    const maxX = (marker) =>
+      width - marker.width / 2 - (width < 700 && marker.y < 300 ? 60 : 6)
     for (const marker of markers)
       marker.x = MathUtils.clamp(marker.x, minX(marker), maxX(marker))
-    // Resolve pairs along the smaller overlap, respecting screen edges.
-    for (let first = 0; first < markers.length; first++)
-      for (let second = first + 1; second < markers.length; second++) {
-        const a = markers[first]
-        const b = markers[second]
-        if (a.opacity < 0.05 || b.opacity < 0.05) continue
-        const overlapX = (a.width + b.width) / 2 - 14 - Math.abs(a.x - b.x)
-        const ay = a.y - a.height / 2 - 3
-        const by = b.y - b.height / 2 - 3
-        const overlapY = (a.height + b.height) / 2 - 14 - Math.abs(ay - by)
-        if (overlapX <= 0 || overlapY <= 0) continue
-        if (overlapX < overlapY) {
-          const [left, right] = a.x < b.x ? [a, b] : [b, a]
-          const moveRight = Math.min(
-            overlapX - Math.min(overlapX / 2, left.x - minX(left)),
-            Math.max(0, maxX(right) - right.x)
-          )
-          const moveLeft = Math.min(
-            overlapX - moveRight,
-            Math.max(0, left.x - minX(left))
-          )
-          left.x -= moveLeft
-          right.x += moveRight
-        } else {
-          const sign = ay < by ? -0.5 : 0.5
-          a.y += sign * overlapY
-          b.y -= sign * overlapY
+    // A second pass keeps crowded phone labels clear of the capital.
+    for (let pass = 0; pass < (width < 700 ? 3 : 1); pass++) {
+      // Resolve pairs along the smaller overlap, respecting screen edges.
+      for (let first = 0; first < markers.length; first++)
+        for (let second = first + 1; second < markers.length; second++) {
+          const a = markers[first]
+          const b = markers[second]
+          if (a.opacity < 0.05 || b.opacity < 0.05) continue
+          const overlapX = (a.width + b.width) / 2 - 14 - Math.abs(a.x - b.x)
+          const ay = a.y - a.height / 2 - 3
+          const by = b.y - b.height / 2 - 3
+          const overlapY =
+            (a.height + b.height) / 2 -
+            (width < 700 ? 2 : 14) -
+            Math.abs(ay - by)
+          if (overlapX <= 0 || overlapY <= 0) continue
+          if (overlapX < overlapY) {
+            const [left, right] = a.x < b.x ? [a, b] : [b, a]
+            const moveRight = Math.min(
+              overlapX - Math.min(overlapX / 2, left.x - minX(left)),
+              Math.max(0, maxX(right) - right.x)
+            )
+            const moveLeft = Math.min(
+              overlapX - moveRight,
+              Math.max(0, left.x - minX(left))
+            )
+            left.x -= moveLeft
+            right.x += moveRight
+          } else {
+            const sign = ay < by ? -0.5 : 0.5
+            a.y += sign * overlapY
+            b.y -= sign * overlapY
+          }
         }
-      }
+    }
     if (!interactive && !flight && uniforms.uMist.value.x < 0.12)
       interactive = true
     if (onboarding && !onboarding.done) {
@@ -622,13 +651,6 @@ function createNavigation({
     uniforms.uHoverAmt.value +=
       ((hovered && hovered !== selected ? 1 : 0) - uniforms.uHoverAmt.value) *
       Math.min(1, delta * 6)
-    for (const region of regions) {
-      const outline = outlines[region.id]
-      const target = region === hovered && region !== selected ? 0.75 : 0
-      const amount = outline.material.uniforms.uAmt
-      amount.value += (target - amount.value) * Math.min(1, delta * 6)
-      outline.visible = amount.value > 0.01
-    }
   }
 }
 export { createNavigation }

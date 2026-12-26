@@ -630,6 +630,7 @@ class Particles {
         uRed: uniforms.uRed,
         uPx: uniforms.uPx,
         uCamDist: uniforms.uCamDist,
+        uMapSize: uniforms.uMapSize,
         uFog: uniforms.uFog,
         uBg: uniforms.uBg,
         uSea: uniforms.uSea,
@@ -671,7 +672,7 @@ class Particles {
             col = mix(col, uInk, edge * 0.35);
             a = max(soft, edge) * fade * (vD.w > 1.5 ? 0.32 : 0.62);
           }
-          float fg = eastFog(vW.xz + vec2(1000.0, 562.5), vW.y);
+          float fg = eastFog(vW.xz + (uMapSize * 0.5), vW.y);
           gl_FragColor = vec4(mix(col, uPaper, fg), a * (1.0 - fg * 0.6));
         }`,
     })

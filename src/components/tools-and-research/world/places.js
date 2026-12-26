@@ -1,10 +1,14 @@
+import { path, pedestrian } from './motion'
+import { buildTownships, buildBridges } from './townships'
+import { summoningCitadel, scrollTemple } from './sanctuaries'
 import {
   Group,
   Vector3,
   TorusGeometry,
   CircleGeometry,
   ConeGeometry,
-  CanvasTexture,
+  ExtrudeGeometry,
+  Shape,
   Mesh,
   MeshBasicMaterial,
   Color,
@@ -421,65 +425,90 @@ function addWall(t, e, n, i = 5, s = 1.4, o = colors.stone, r = colors.stone2) {
       { r: 0.9, h: 1.5, color: colors.stone, crown: colors.roofDark }
     )
 }
-function windmillModel(t = 4.5) {
-  const n = document.createElement('canvas')
-  n.width = n.height = 512
-  const i = n.getContext('2d')
-  i.translate(256, 256)
-  i.lineCap = 'round'
-  i.lineJoin = 'round'
-  i.strokeStyle = 'rgba(48,42,36,.9)'
-  i.lineWidth = 7
-  const s = (a, c, l, u) => {
-    i.beginPath()
-    for (let d = 0; d <= 360; d++) {
-      const f = (d / 360) * tau
-      const g = a * (1 + l * Math.sin(c * f + u))
-      if (d) i.lineTo(Math.cos(f) * g, Math.sin(f) * g)
-      else i.moveTo(Math.cos(f) * g, Math.sin(f) * g)
+// Five shallow stone facets follow the folded bird in public/favicon.svg.
+// The original 72 × 73 mark is centred optically on the pale paving.
+function addCapitalInlay(parts) {
+  const facet = (points, color, depth) => {
+    const outline = new Shape()
+    for (const [i, [x, y]] of points.entries()) {
+      const u = (x - 34) * 0.15,
+        v = (32 - y) * 0.15
+      if (i === 0) outline.moveTo(u, v)
+      else outline.lineTo(u, v)
     }
-    i.stroke()
+    outline.closePath()
+    const tile = new ExtrudeGeometry(outline, { depth, bevelEnabled: false })
+    parts.push([tile, color, transform(0, 0.54, 0, -Math.PI / 2)])
   }
-  s(225, 8, 0.07, 0)
-  s(185, 8, 0.12, Math.PI / 8)
-  s(120, 4, 0.32, 0)
-  s(120, 4, 0.32, Math.PI / 4)
-  s(58, 8, 0.18, 0)
-  for (let a = 0; a < 8; a++) {
-    const c = (a / 8) * tau
-    i.beginPath()
-    i.ellipse(Math.cos(c) * 160, Math.sin(c) * 160, 28, 13, c, 0, tau)
-    i.stroke()
-  }
-  i.fillStyle = 'rgba(180,65,45,1)'
-  for (let a = 0; a < 16; a++) {
-    const c = (a / 16) * tau
-    i.beginPath()
-    i.arc(Math.cos(c) * 205, Math.sin(c) * 205, 7, 0, tau)
-    i.fill()
-  }
-  for (let a = -2; a <= 2; a++)
-    for (let c = -2; c <= 2; c++)
-      if (Math.abs(a) + Math.abs(c) <= 2) {
-        i.beginPath()
-        i.arc(a * 30, c * 30, 6, 0, tau)
-        i.fill()
-      }
-  const o = new CanvasTexture(n)
-  o.anisotropy = 4
-  const r = new Mesh(
-    new CircleGeometry(t, 40).rotateX(-Math.PI / 2),
-    new MeshBasicMaterial({
-      map: o,
-      transparent: true,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: -4,
-    })
+  facet(
+    [
+      [0, 0],
+      [29, 7],
+      [29, 39],
+    ],
+    colors.iron,
+    0.15
   )
-  r.renderOrder = 5
-  return r
+  facet(
+    [
+      [29, 40],
+      [29, 56],
+      [14, 72],
+    ],
+    colors.ink,
+    0.12
+  )
+  facet(
+    [
+      [31, 8],
+      [56, 27],
+      [31, 54],
+    ],
+    colors.ink,
+    0.2
+  )
+  facet(
+    [
+      [41, 12],
+      [60, 5],
+      [58.5, 26],
+    ],
+    colors.red,
+    0.18
+  )
+  facet(
+    [
+      [62, 5],
+      [72, 10.5],
+      [61, 16.5],
+    ],
+    colors.ink,
+    0.14
+  )
+
+  // One small keystone per project around the rim.
+  const count = world.regions.filter(({ id }) => id !== 'bluethroat').length
+  parts.push([
+    new TorusGeometry(7.88, 0.065, 6, 96),
+    colors.roof,
+    transform(0, 0.56, 0, Math.PI / 2),
+  ])
+  for (let i = 0; i < count; i++) {
+    const angle = (i * tau) / count
+    parts.push([
+      box(0.56, 0.15, 0.56),
+      colors.red,
+      transform(
+        Math.cos(angle) * 7.88,
+        0.62,
+        Math.sin(angle) * 7.88,
+        0,
+        Math.PI / 4 - angle
+      ),
+    ])
+  }
 }
+
 function* buildPlaces(parent) {
   const flags = new Flags(parent, 640)
   const people = new Crowd(parent, 5000)
@@ -507,6 +536,13 @@ function* buildPlaces(parent) {
   const country = yield* buildCountryside(parent, context)
   buildMetaphors(parent, context, context)
   yield 'metaphors'
+  summoningCitadel(parent, context)
+  yield 'grimoire'
+  scrollTemple(parent, context)
+  yield 'bluetriage'
+  buildBridges(parent)
+  buildTownships(parent, context)
+  yield 'townships'
   people.flush()
   return {
     flags,
@@ -999,67 +1035,84 @@ function capital(parent, context) {
   const { g: group, gh: heightAt, wp: pointAt } = placeGroup(parent, 1010, 588)
   const a = []
   const c = []
-  const d = Array.from({ length: 16 }, (Y, z) => {
-    const G = (z / 16) * tau
-    return [Math.cos(G) * 46, Math.sin(G) * 46]
-  })
-  const g = Object.values(world.roads)
-    .filter((Y) => Math.hypot(Y[0][0] - 1010, Y[0][1] - 588) < 5)
-    .map((Y) => {
-      for (let z = 1; z < Y.length; z++) {
-        const G = Math.hypot(Y[z - 1][0] - 1010, Y[z - 1][1] - 588)
-        const ht = Math.hypot(Y[z][0] - 1010, Y[z][1] - 588)
-        if (G < 46 && ht >= 46) {
-          const at = (46 - G) / (ht - G)
-          return Math.atan2(
-            Y[z - 1][1] + (Y[z][1] - Y[z - 1][1]) * at - 588,
-            Y[z - 1][0] + (Y[z][0] - Y[z - 1][0]) * at - 1010
-          )
-        }
-      }
-      return null
-    })
-    .filter((Y) => Y !== null)
-  const v = (Y) => Math.floor(((((Y % tau) + tau) % tau) / tau) * 16)
-  const y = {}
-  for (const Y of g) y[v(Y)] = Y
-  const m = 11.5
-  const p = 7
+  // Each stretch of curtain wall runs from one gate jamb to the next.
+  // The bastions follow the circumference even when streets are close together.
+  const { wall, ring, gates } = world.capital
+  const g = gates.map((angle) => (angle + tau) % tau).sort((a, b) => a - b)
+  const m = 14
   const E = []
-  for (let Y = 0; Y < 16; Y++) {
-    const z = d[Y]
-    const G = d[(Y + 1) % 16]
-    if (y[Y] !== undefined) {
-      const ht = y[Y]
-      const at = Math.cos(ht) * 46
-      const ft = Math.sin(ht) * 46
-      const rt = -Math.sin(ht)
-      const O = Math.cos(ht)
-      const I = [at - rt * (m / 2 + 0.3), ft - O * (m / 2 + 0.3)]
-      const ct = [at + rt * (m / 2 + 0.3), ft + O * (m / 2 + 0.3)]
-      placeModel(a, heightAt, z, I, 6, 1.8, { color: colors.granite })
-      placeModel(a, heightAt, ct, G, 6, 1.8, { color: colors.granite })
-      const Q = addTempleTower(
+  const polar = (angle) => [Math.cos(angle) * wall, Math.sin(angle) * wall]
+  const jamb = Math.asin((m / 2 + 0.3) / wall)
+  const W = []
+  for (const [index, angle] of g.entries()) {
+    const [gx, gz] = polar(angle)
+    const top = addTempleTower(
+      a,
+      transform(gx, heightAt(gx, gz), gz, 0, Math.PI / 2 - angle, 0),
+      { w: m, d: 8, bh: 8, tiers: 3, th: 3 }
+    ).top
+    E.push({
+      ga: angle > Math.PI ? angle - tau : angle,
+      gx,
+      gz,
+      tx: -Math.sin(angle),
+      tz: Math.cos(angle),
+      top: top + heightAt(gx, gz),
+    })
+    const start = angle + jamb
+    const end = (g[index + 1] ?? g[0] + tau) - jamb
+    const spans = Math.max(1, Math.ceil(((end - start) * wall) / 23))
+    for (let n = 0; n < spans; n++) {
+      const theta = start + ((end - start) * n) / spans
+      const [u, v] = polar(theta)
+      placeModel(
         a,
-        transform(at, heightAt(at, ft), ft, 0, Math.PI / 2 - ht, 0),
-        { w: m, d: p, bh: 7, tiers: 3, th: 2.8 }
-      ).top
-      E.push({
-        ga: ht,
-        gx: at,
-        gz: ft,
-        tx: rt,
-        tz: O,
-        top: Q + heightAt(at, ft),
-      })
-    } else placeModel(a, heightAt, z, G, 6, 1.8, { color: colors.granite })
-    if (y[Y] === undefined && y[(Y + 16 - 1) % 16] === undefined)
-      addTower(a, z[0], z[1], 2.6, 8.5, {
-        roof: Y % 2 === 0,
-        base: heightAt(...z),
-        color: colors.granite,
-        roofColor: colors.roofDark,
-      })
+        heightAt,
+        [u, v],
+        polar(theta + (end - start) / spans),
+        7,
+        2,
+        { color: colors.granite }
+      )
+      if (n > 0)
+        addTower(a, u, v, 3, 10, {
+          roof: n % 2 === 1,
+          base: heightAt(u, v),
+          color: colors.granite,
+          roofColor: colors.roofDark,
+        })
+      if (n === 0 && index < 5) {
+        const mid = theta + (end - start) / spans / 2
+        const [sx, sz] = polar(mid)
+        localPoint(
+          W,
+          gateModel(false),
+          transform(sx, heightAt(sx, sz) + 7.4, sz, 0, -mid + Math.PI / 2, 0)
+        )
+      }
+    }
+  }
+  // Keep the centre low so every street retains a clear sightline.
+  for (const [radius, level, color] of [
+    [ring - 3.3, 0.18, colors.granite2],
+    [ring - 4, 0.42, colors.stone],
+    [ring - 5.2, 0.56, colors.paper],
+  ]) {
+    a.push([
+      cylinder(radius, radius + 0.15, 0.45, 64),
+      color,
+      transform(0, level - 0.225, 0),
+    ])
+  }
+  addCapitalInlay(a)
+  for (let i = 0; i < 32; i++) {
+    const angle = (i * tau) / 32
+    if (g.some((gate) => Math.cos(angle - gate) > 0.963)) continue
+    a.push([
+      cylinder(0.27, 0.36, 1.15, 8),
+      colors.granite,
+      transform(Math.cos(angle) * 9.6, 0.93, Math.sin(angle) * 9.6),
+    ])
   }
   const x = seededRandom(21)
   const M = (Y, z) =>
@@ -1069,16 +1122,16 @@ function capital(parent, context) {
       return Y * ht + z * at > 0 && Math.abs(-Y * at + z * ht) < 4.5
     })
   const R = [
-    [-14, 14, 16, 11],
-    [8, -8, 10, 10],
-    [-17, -11, 11.5, 11.5],
-    [21, 15, 8, 8],
-    [3, 4, 6, 6],
+    [-39, 14, 16, 14],
+    [24, -24, 14, 14],
+    [-17, -31, 10, 10],
+    [15, 35, 8, 8],
+    [23, 37, 6, 9],
   ]
   const P = []
   for (let Y = 0; Y < 1200 && P.length < 58; Y++) {
     const z = x() * tau
-    const G = 14 + x() * 26
+    const G = 22 + x() * 36
     const ht = Math.cos(z) * G
     const at = Math.sin(z) * G
     if (M(ht, at) || P.some(([O, I]) => Math.hypot(O - ht, I - at) < 6.4))
@@ -1115,8 +1168,8 @@ function capital(parent, context) {
       a.push(O)
     })
   }
-  const S = -14
-  const F = 12
+  const S = -39
+  const F = 14
   const T = heightAt(S, F)
   addPavilion(a, transform(S, T, F), {
     w: 24,
@@ -1145,9 +1198,10 @@ function capital(parent, context) {
       Y % 3 === 0 ? colors.red : Y % 3 === 1 ? colors.paper : colors.ink
     )
   }
-  const k = 8
-  const _ = -8
+  const k = 24
+  const _ = -24
   const D = heightAt(k, _)
+  const towerStart = a.length
   a.push([box(13, 3, 13), colors.stone2, transform(k, D + 0.4, _)])
   for (let Y = 0; Y < 3; Y++)
     a.push([
@@ -1219,8 +1273,7 @@ function capital(parent, context) {
       color: colors.stone,
       crown: colors.roofDark,
     })
-  context.aviary = pointAt(k, C + 2.1, _)
-  context.vane = pointAt(k, C + 9.5, _)
+
   const L = []
   const V = seededRandom(5)
   for (let Y = 0; Y < 10; Y++) {
@@ -1240,8 +1293,15 @@ function capital(parent, context) {
         )
     )
   }
-  const K = 21
-  const et = 15
+  const towerScale = transform(k, D, _, 0, 0, 0, 1.42, 1.24, 1.42).multiply(
+    transform(-k, -D, -_)
+  )
+  for (const part of [...a.slice(towerStart), ...L])
+    part[2].premultiply(towerScale)
+  context.aviary = pointAt(k, D + (C + 2.1 - D) * 1.24, _)
+  context.vane = pointAt(k, D + (C + 9.5 - D) * 1.24, _)
+  const K = 15
+  const et = 35
   const nt = heightAt(K, et)
   a.push([box(9.5, 0.6, 9.5), colors.stone2, transform(K, nt + 0.2, et)])
   addFlag(c, transform(K, nt + 0.5, et), 8.4, 8.4, 4.6, colors.red)
@@ -1269,16 +1329,13 @@ function capital(parent, context) {
     let Y = -1e9
     for (let z = -1; z <= 1; z++)
       for (let G = -1; G <= 1; G++)
-        Y = Math.max(Y, heightAt(-17 + z * 3, -11 + G * 3))
-    addWall(a, transform(-17, Y + 0.25, -11), 6.8, 5, 1.6)
+        Y = Math.max(Y, heightAt(-17 + z * 3, -31 + G * 3))
+    addWall(a, transform(-17, Y + 0.25, -31), 6.8, 5, 1.6)
   }
   group.add(buildModel(a))
   group.add(buildModel(c, { hatch: 0.5 }))
   group.add(buildModel(b, { hatch: 0 }))
   group.add(buildModel(L, { hatch: 0.6, shadow: false }))
-  const J = windmillModel(4.6)
-  J.position.copy(pointAt(3, heightAt(3, 4) + 0.25, 4))
-  parent.add(J)
   const st = E.reduce((Y, z) => (Math.abs(z.ga) < Math.abs(Y.ga) ? z : Y))
   const pt = E.reduce((Y, z) =>
     Math.abs(z.ga + Math.PI / 2) < Math.abs(Y.ga + Math.PI / 2) ? z : Y
@@ -1310,23 +1367,6 @@ function capital(parent, context) {
     6.5
   )
   B(pt, stoneModel(), 1.45, 6.5)
-  const W = []
-  ;[
-    [2.5, false],
-    [5.6, false],
-    [8.2, false],
-    [11.7, false],
-    [14.3, false],
-  ].forEach(([Y, z]) => {
-    const G = (Y / 16) * tau
-    const ht = Math.cos(G) * 46
-    const at = Math.sin(G) * 46
-    localPoint(
-      W,
-      gateModel(z),
-      transform(ht, heightAt(ht, at) + 6.6, at, 0, -G + (Y % 2 ? 1.5 : -1.5), 0)
-    )
-  })
   localPoint(
     W,
     gateModel(true),
@@ -1344,18 +1384,43 @@ function capital(parent, context) {
     kind: 'plain',
     scale: 0.8,
   })
-  for (let Y = 0; Y < 40; Y++) {
-    const z = x() * tau
-    const G = 6 + x() * 34
-    const ht = Math.cos(z) * G
-    const at = Math.sin(z) * G
-    if (!M(ht, at) && G > 12) continue
-    context.people.add({
-      p: pointAt(ht, heightAt(ht, at), at),
-      rot: x() * tau,
-      tunic: [colors.paper, colors.red, '#7a6a57', colors.stone2][Y % 4],
-      scale: 0.95,
-    })
+  // Gate-to-gate traffic only takes the short arc of the roundabout.
+  // Shorter errands peel off at different shopfronts along the spokes.
+  const crowd = seededRandom(404)
+  for (const [index, from] of g.entries()) {
+    for (let j = 0; j < 5; j++) {
+      const offset = (crowd() - 0.5) * 3.6
+      const point = (angle, r, side = 0) => [
+        1010 + Math.cos(angle) * r - Math.sin(angle) * side,
+        588 + Math.sin(angle) * r + Math.cos(angle) * side,
+      ]
+      const stops = [point(from, wall - 4, offset), point(from, 42, offset)]
+      if (j < 3) {
+        const to = g[(index + 1 + j) % g.length]
+        const turn = Math.atan2(Math.sin(to - from), Math.cos(to - from))
+        stops.push(point(from, 22, offset))
+        for (let k = 0; k <= 8; k++)
+          stops.push(point(from + (turn * k) / 8, ring + offset * 0.66))
+        stops.push(
+          point(to, 22, -offset),
+          point(to, 40, -offset),
+          point(to, wall - 4, -offset)
+        )
+      } else {
+        stops.push(
+          point(from, 32, -offset),
+          point(from, 19 + crowd() * 10, j === 3 ? 3.2 : -3.2)
+        )
+      }
+      pedestrian(
+        context,
+        path(stops),
+        [colors.paper, colors.red, colors.wood, colors.stone2, colors.woodDark][
+          j
+        ],
+        crowd
+      )
+    }
   }
   {
     const Y = (ft) =>

@@ -2095,6 +2095,18 @@ function riverTemples(parent, context) {
       const R = Math.cos(x) * f
       const P = m + M * 10.5
       const S = p + R * 10.5
+      if (
+        world.bridges.some(
+          ({ x, y, half }) => Math.hypot(x - P, y - S) < half + 10
+        )
+      )
+        continue
+      if (
+        world.wards.some(
+          ({ center: [x, y], radius }) => Math.hypot(x - P, y - S) < radius + 8
+        )
+      )
+        continue
       if (!isClear(P, S, 7)) continue
       d = 0
       f = -f

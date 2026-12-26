@@ -28,7 +28,7 @@ const terrainUniforms = {
   uHoverAmt: uniforms.uHoverAmt,
 }
 const terrainNormals = `
-  vec2 mp = vWPos.xz + vec2(${(1000).toFixed(1)}, ${(562.5).toFixed(1)});
+  vec2 mp = vWPos.xz + (uMapSize * 0.5);
   vec2 uvH = (mp / uTexel + 0.5) / uNXY;
   vec2 ex = vec2(1.0 / uNXY.x, 0.0), ey = vec2(0.0, 1.0 / uNXY.y);
   float hC = texture2D(uHeight, uvH).r;
@@ -131,6 +131,18 @@ const terrainColor = `
   // selection + hover washes: a clear red tint, stronger just inside the border
   col = regionWash(col, mp, 1.0);
 
+  // Draw the rim on the terrain itself. At the coast the rendered water
+  // plane clips the land, so follow that intersection, including the tide.
+  if (uHoverAmt > 0.001) {
+    float coverage = texture2D(uHover, mp / uMapSize).r;
+    float edge = abs(coverage - 0.5) / max(fwidth(coverage), 0.0001);
+    float coastPx = abs(vWPos.y - uSeaY) / max(fwidth(vWPos.y), 0.0001);
+    float inland = smoothstep(1.0, 7.0, coast);
+    float boundary = (1.0 - smoothstep(0.8, 1.9, edge/uPx)) * inland;
+    float beachEdge = (1.0 - smoothstep(1.1, 2.8, coastPx/uPx))
+      * smoothstep(0.03, 0.4, coverage) * (1.0-inland);
+    col = mix(col, uRedB, max(boundary, beachEdge)*uHoverAmt*.87);
+  }
   // fog beyond the gate
   float fg = eastFog(mp, hC);
   col = mix(col, uBg, fg);
@@ -180,8 +192,8 @@ function buildTiles(columns, rows) {
   const width = columns + 1
   const height = rows + 1
   const count = width * height
-  const cellX = 2000 / columns
-  const cellY = 1125 / rows
+  const cellX = world.W / columns
+  const cellY = world.H / rows
   const heights = new Float32Array(count)
   const rowEdge = (row) => row % tileSize === 0 || row === rows
   const columnEdge = (col) => col % tileSize === 0 || col === columns
@@ -210,8 +222,8 @@ function buildTiles(columns, rows) {
         (heights[down * width + col] - heights[up * width + col]) /
         ((down - up) * cellY)
       const inverseLength = 1 / Math.sqrt(slopeX * slopeX + 1 + slopeZ * slopeZ)
-      const worldX = col * cellX - 1000
-      const worldZ = row * cellY - 562.5
+      const worldX = col * cellX - world.W / 2
+      const worldZ = row * cellY - world.H / 2
       const elevation = heights[index]
       positions[index * 3] = worldX
       positions[index * 3 + 1] = elevation
@@ -245,11 +257,15 @@ function buildTiles(columns, rows) {
         }
       const bounds = new Box3(
         new Vector3(
-          left * cellX - 1000,
+          left * cellX - world.W / 2,
           minHeight - skirtDepth,
-          top * cellY - 562.5
+          top * cellY - world.H / 2
         ),
-        new Vector3(right * cellX - 1000, maxHeight, bottom * cellY - 562.5)
+        new Vector3(
+          right * cellX - world.W / 2,
+          maxHeight,
+          bottom * cellY - world.H / 2
+        )
       )
       const sphere = bounds.getBoundingSphere(new Sphere())
       const lods = []
@@ -322,8 +338,8 @@ async function buildTerrain(quality, yieldTask) {
   terrainUniforms.uLayers.value = world.layerTex
   terrainUniforms.uNXY.value.set(width, height)
   terrainUniforms.uTexel.value = texel
-  const columns = quality > 0.7 ? 1024 : 640
-  const rows = Math.round((columns * 1125) / 2000)
+  const columns = Math.round((world.NX - 1) * (quality > 0.7 ? 0.5 : 0.3125))
+  const rows = Math.round((columns * world.H) / world.W)
   const tiles = buildTiles(columns, rows)
   const material = new MeshLambertMaterial({ color: 16777215 })
   material.onBeforeCompile = (d) => {
@@ -336,6 +352,7 @@ async function buildTerrain(quality, yieldTask) {
         uRed: uniforms.uRed,
         uPx: uniforms.uPx,
         uCamDist: uniforms.uCamDist,
+        uMapSize: uniforms.uMapSize,
         uFog: uniforms.uFog,
         uBg: uniforms.uBg,
         uSea: uniforms.uSea,
@@ -445,8 +462,10 @@ vec3 seaShade(vec2 mp, float d) {
   return col;
 }
 `
+// Three wrecks, the sea creature, four warships, five splashes and three merchants.
+const rippleCount = 16
 function buildSea() {
-  const t = new PlaneGeometry(2000, 1125, 1, 1)
+  const t = new PlaneGeometry(world.W, world.H, 1, 1)
   t.rotateX(-Math.PI / 2)
   const e = new ShaderMaterial({
     uniforms: {
@@ -457,13 +476,17 @@ function buildSea() {
       uRed: uniforms.uRed,
       uPx: uniforms.uPx,
       uCamDist: uniforms.uCamDist,
+      uMapSize: uniforms.uMapSize,
       uFog: uniforms.uFog,
       uBg: uniforms.uBg,
       uSea: uniforms.uSea,
       uRedB: uniforms.uRedB,
       uWaveAxis: uniforms.uWaveAxis,
       uRipples: {
-        value: Array.from({ length: 12 }, () => new Vector4(-9999, 0, 0, 0)),
+        value: Array.from(
+          { length: rippleCount },
+          () => new Vector4(-9999, 0, 0, 0)
+        ),
       },
     },
     vertexShader: `
@@ -473,16 +496,16 @@ function buildSea() {
     fragmentShader: `
       varying vec3 vWPos;
       uniform sampler2D uLayers; uniform vec2 uNXY; uniform float uTexel; uniform float uSeaY;
-      uniform vec4 uRipples[12];
+      uniform vec4 uRipples[${rippleCount}];
       ${commonGLSL}
       ${seaGLSL}
       void main() {
-        vec2 mp = vWPos.xz + vec2(1000.0, 562.5);
+        vec2 mp = vWPos.xz + (uMapSize * 0.5);
         vec2 uv = (mp / uTexel + 0.5) / uNXY;
         float d = -(texture2D(uLayers, uv).r * 255.0 - 128.0) / 2.0;   // distance out to sea (saturates at 64)
         vec3 col = seaShade(mp, d);
         // ripple rings from ships, wrecks and splashes: (x, y, startTime, size)
-        for (int i = 0; i < 12; i++) {
+        for (int i = 0; i < ${rippleCount}; i++) {
           vec4 R = uRipples[i];
           float age = uTime - R.z;
           if (R.x < -9000.0 || age < 0.0) continue;
@@ -525,10 +548,10 @@ function outerAxis(count, length, min, max) {
   return axis
 }
 function buildOuterTerrain(quality) {
-  const cols = quality > 0.7 ? 1024 : 640
-  const rows = Math.round((cols * 1125) / 2000)
-  const xs = outerAxis(cols, 2000, -15000, 17000)
-  const ys = outerAxis(rows, 1125, -15000, 16125)
+  const cols = Math.round((world.NX - 1) * (quality > 0.7 ? 0.5 : 0.3125))
+  const rows = Math.round((cols * world.H) / world.W)
+  const xs = outerAxis(cols, world.W, -40000, 40000)
+  const ys = outerAxis(rows, world.H, -40000, 40000)
   const stride = xs.length
   const vertexCount = stride * ys.length - (cols - 1) * (rows - 1)
   const cellCount = (stride - 1) * (ys.length - 1) - cols * rows
@@ -541,23 +564,24 @@ function buildOuterTerrain(quality) {
     const y = ys[row]
     for (let col = 0; col < stride; col++) {
       const x = xs[col]
-      if (x > 0 && x < 2000 && y > 0 && y < 1125) continue
+      if (x > 0 && x < world.W && y > 0 && y < world.H) continue
       const distance = edgeDistance(x, y)
       let h = sampleOuter(x, y)
       if (distance < 90) {
         const edge = sampleHeight(
-          MathUtils.clamp(x, 0, 2000),
-          MathUtils.clamp(y, 0, 1125)
+          MathUtils.clamp(x, 0, world.W),
+          MathUtils.clamp(y, 0, world.H)
         )
         const blend = MathUtils.smoothstep(distance, 0, 90)
         h = edge * (1 - blend) + h * blend
       }
-      positions[vertex * 3] = x - 1000
+      positions[vertex * 3] = x - world.W / 2
       positions[vertex * 3 + 1] = h
-      positions[vertex * 3 + 2] = y - 562.5
+      positions[vertex * 3 + 2] = y - world.H / 2
       const index = row * stride + col
       vertices[index] = vertex++
-      if (!row || !col || (x > 0 && x <= 2000 && y > 0 && y <= 1125)) continue
+      if (!row || !col || (x > 0 && x <= world.W && y > 0 && y <= world.H))
+        continue
       indices[cursor++] = vertices[index - stride - 1]
       indices[cursor++] = vertices[index - 1]
       indices[cursor++] = vertices[index - stride]
@@ -589,6 +613,7 @@ function buildOuterTerrain(quality) {
         uRed: uniforms.uRed,
         uPx: uniforms.uPx,
         uCamDist: uniforms.uCamDist,
+        uMapSize: uniforms.uMapSize,
         uFog: uniforms.uFog,
         uBg: uniforms.uBg,
         uSea: uniforms.uSea,
@@ -629,8 +654,8 @@ vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
       .replace(
         '#include <opaque_fragment>',
         `
-        vec2 mp = vWPos.xz + vec2(1000.0, 562.5);
-        vec2 dd = max(max(-mp, mp - vec2(2000.0, 1125.0)), 0.0);
+        vec2 mp = vWPos.xz + (uMapSize * 0.5);
+        vec2 dd = max(max(-mp, mp - uMapSize), 0.0);
         float dO = length(dd);
         vec4 O = texture2D(uOuter, ((mp - uO0) / uOT + 0.5) / uONXY);
         float hw = vH - uSeaY;
@@ -656,11 +681,10 @@ vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;`
           float r = length(f - (hash22(c) * 0.6 + 0.2)) / max(fwidth(sp.x), 1e-4);
           col = mix(col, uInk, (1.0 - smoothstep(0.5 * uPx, 1.2 * uPx, r)) * step(0.82, hash12(c)) * 0.45 * (1.0 - smoothstep(0.3, 0.7, fwidth(sp.x))));
         }
+        // Beyond BlueGate the mainland disappears into the same fog as
+        // the gate. Keep the ocean visible through mist on the other sides.
+        float fade = smoothstep(110.0, 650.0, dO);
         col = mix(col, uBg, eastFog(mp, max(vH, 0.0)));
-        // uncharted shores sink into the mist soon; the dark sea runs on much further
-        float fade = hw < 0.0 ? smoothstep(500.0, 3600.0, dO) : smoothstep(20.0, 1100.0, dO);
-        fade = 1.0 - (1.0 - fade) * (1.0 - fade);
-        col = mix(col, uBg, fade);
         outgoingLight = col;
         #include <opaque_fragment>
         gl_FragColor.a = 1.0 - fade;`

@@ -1,4 +1,5 @@
-import { groundHeight, world, shoreDistance } from './world'
+import { tidePeriod } from './motion'
+import { bridgeAt, groundHeight, world, shoreDistance } from './world'
 import {
   BufferGeometry,
   Float32BufferAttribute,
@@ -12,8 +13,6 @@ import {
 } from 'three'
 import { uniforms, commonGLSL, regionGLSL } from './materials'
 import { terrainUniforms } from './terrain'
-const halfWidth = 1000
-const halfHeight = 562.5
 function surfacePoint(path, step) {
   const points = [path[0]]
   for (let i = 1; i < path.length; i++) {
@@ -38,6 +37,7 @@ function strokeGeometry(
     step = 1.2,
     height = null,
     closed = false,
+    skip = null,
   } = {}
 ) {
   const points = surfacePoint(closed ? [...path, path[0]] : path, step)
@@ -71,10 +71,10 @@ function strokeGeometry(
             groundHeight(M, R),
             groundHeight(points[f][0], points[f][1]) - 0.6
           )
-      positions.push(M - halfWidth, P + lift, R - halfHeight)
+      positions.push(M - world.W / 2, P + lift, R - world.H / 2)
       uv.push(distance, x)
     }
-    if (f > 0) {
+    if (f > 0 && !skip?.(...points[f])) {
       const x = (f - 1) * 2
       indices.push(x, x + 2, x + 1, x + 1, x + 2, x + 3)
     }
@@ -172,9 +172,9 @@ function polygonGeometry(
       const V = C * C + L * L
       if (V < R) R = V
     }
-    y[E * 3] = x - halfWidth
+    y[E * 3] = x - world.W / 2
     y[E * 3 + 1] = (i ? i(x, M) : groundHeight(x, M)) + n
-    y[E * 3 + 2] = M - halfHeight
+    y[E * 3 + 2] = M - world.H / 2
     m[E] = Math.sqrt(R)
   }
   const p = new BufferGeometry()
@@ -233,6 +233,7 @@ const overlayMaterial = (t, e = {}, n = null, { wash, ...options } = {}) =>
       uRed: uniforms.uRed,
       uPx: uniforms.uPx,
       uCamDist: uniforms.uCamDist,
+      uMapSize: uniforms.uMapSize,
       uFog: uniforms.uFog,
       uBg: uniforms.uBg,
       uSea: uniforms.uSea,
@@ -253,7 +254,7 @@ const overlayMaterial = (t, e = {}, n = null, { wash, ...options } = {}) =>
     ${uniformDeclarations(e)}
     ${wash ? regionGLSL : ''}
     void main() {
-      vec2 mp = vWPos.xz + vec2(1000.0, 562.5);
+      vec2 mp = vWPos.xz + (uMapSize * 0.5);
       float fg = eastFog(mp, vWPos.y);
       ${t}
     }`,
@@ -397,19 +398,21 @@ function buildOverlays() {
     const S = new Mesh(
       combineGeometry(
         world.lanes.map((F) =>
-          strokeGeometry(F, { half: 1.5, lift: 0.22, step: 1 })
+          strokeGeometry(F, { half: 1.5, lift: 0.22, step: 1, skip: bridgeAt })
         )
       ),
-      overlayMaterial(`
+      overlayMaterial(
+        `
         float fv = max(fwidth(vUV.y), 1e-5);
         float across = abs(vUV.y);
         float bed = 1.0 - smoothstep(0.7, 1.0, across);
         float rim = (1.0 - smoothstep(0.0, 1.6 * uPx * fv, abs(across - 0.86))) ;
         float rut = 1.0 - smoothstep(0.0, 0.07, abs(across - 0.42));
-        float near = smoothstep(0.25, 0.08, fv);
+        float near = 1.0 - smoothstep(230.0,475.0,uCamDist);
         vec3 col = mix(vec3(0.965, 0.935, 0.85), uInk, rim * 0.55 + rut * 0.25 * near);
-        float a = max(bed * 0.92, rim * 0.6);
-        gl_FragColor = vec4(col, a * (1.0 - fg));`)
+        float a = max(bed * .44, rim * .26) * mix(.82,1.24,near);
+        gl_FragColor = vec4(col, a * (1.0 - fg));`
+      )
     )
     S.renderOrder = 3
     S.name = 'lanes'
@@ -579,17 +582,27 @@ function buildOverlays() {
   )
   v.renderOrder = 4
   group.add(v)
-  const y = combineGeometry(
-    Object.values(world.roads).map((S) =>
-      strokeGeometry(S, { half: 2.1, lift: 0.3, step: 1 })
-    )
-  )
+  const ring = Array.from({ length: 128 }, (_, i) => {
+    const angle = (i * Math.PI) / 64
+    return [
+      1010 + world.capital.ring * Math.cos(angle),
+      588 + world.capital.ring * Math.sin(angle),
+    ]
+  })
+  const y = combineGeometry([
+    ...Object.values(world.roads).map((path) =>
+      strokeGeometry(path, { half: 2.1, lift: 0.3, step: 1, skip: bridgeAt })
+    ),
+    strokeGeometry(ring, { closed: true, half: 2.6, lift: 0.32, step: 1 }),
+  ])
   const road = new Mesh(
     y,
-    overlayMaterial(`
+    overlayMaterial(
+      `
       float fu = max(fwidth(vUV.x), 1e-5);
-      float near = smoothstep(0.14, 0.05, fu);
-      near = near * near;
+      // Transition the whole route together. UV derivatives vary with the
+      // direction of each segment, even on a completely level road.
+      float near = 1.0 - smoothstep(230.0, 475.0, uCamDist);
       // far: dots every 5.4 units
       float c = abs(fract(vUV.x / 5.4) - 0.5) * 5.4 / fu;
       float r = length(vec2(c, abs(vUV.y) * 2.1 / fu));
@@ -604,9 +617,11 @@ function buildOverlays() {
       vec3 stoneCol = mix(uRed, uPaper, 0.18 + 0.25 * hash12(cell));
       vec3 nearCol = mix(vec3(0.9, 0.85, 0.74), stoneCol, stone);
       nearCol = mix(nearCol, uInk, rut * 0.5);
-      vec3 col = mix(uRed, nearCol, near);
-      float a = mix(dotA * 0.9, bed * 0.95, near);
-      gl_FragColor = vec4(col, a * (1.0 - fg));`)
+      vec3 faded = mix(nearCol, uPaper*.79, .43);
+      vec3 col = mix(uRed, mix(faded,nearCol,1.0-smoothstep(115.,275.,uCamDist)), near);
+      float a = mix(dotA * .76, bed * .83, near);
+      gl_FragColor = vec4(col, a * (1.0 - fg));`
+    )
   )
   road.renderOrder = 5
   road.name = 'road'
@@ -627,7 +642,7 @@ function buildOverlays() {
     ]) {
       const et = S + D * V * 1.4 - C * K * 0.75
       const nt = F + C * V * 1.4 + D * K * 0.75
-      p.push(et - halfWidth, groundHeight(et, nt) + 0.12, nt - halfHeight)
+      p.push(et - world.W / 2, groundHeight(et, nt) + 0.12, nt - world.H / 2)
       E.push(V, K)
     }
     x.push(L, L + 1, L + 2, L, L + 2, L + 3)
@@ -646,7 +661,7 @@ function buildOverlays() {
       float r = length(vUV * vec2(1.0, 1.0));
       float a = 1.0 - smoothstep(0.7, 1.0, r);
       // the trail is walked, then the tide takes it
-      float cyc = fract(uTime / 26.0);
+      float cyc = fract(uTime / ${tidePeriod().toFixed(5)});
       float walked = step(vEdge, cyc * 1.6);
       float washed = smoothstep(0.55 + vEdge * 0.4, 0.62 + vEdge * 0.4, cyc);
       gl_FragColor = vec4(uInk, a * 0.7 * walked * (1.0 - washed));`)
@@ -655,32 +670,10 @@ function buildOverlays() {
   group.add(P)
   return group
 }
-function regionOutline(t) {
-  const e = t.polygons.map((i) =>
-    strokeGeometry(i, { half: 2.6, lift: 0.5, step: 1, closed: true })
-  )
-  const n = new Mesh(
-    combineGeometry(e),
-    overlayMaterial(
-      `
-      float fv = max(fwidth(vUV.y), 1e-5);
-      float px = abs(vUV.y) / fv;                                  // pixels from the border
-      float rib = 1.0 - smoothstep(0.8, 1.0, abs(vUV.y));
-      float w = (1.0 - smoothstep(1.1 * uPx, 1.9 * uPx, px)) * rib;
-      float glow = (1.0 - smoothstep(0.0, 7.0 * uPx, px)) * rib * 0.3;
-      gl_FragColor = vec4(uRedB, max(w, glow) * uAmt * (1.0 - fg * 0.6));`,
-      { uAmt: { value: 0 } }
-    )
-  )
-  n.renderOrder = 6
-  n.visible = false
-  return n
-}
 export {
   polygonGeometry,
   combineGeometry,
   overlayMaterial,
   strokeGeometry,
-  regionOutline,
   buildOverlays,
 }

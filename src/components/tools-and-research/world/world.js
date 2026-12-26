@@ -136,7 +136,20 @@ function edgeDistance(x, y) {
   return Math.sqrt(dx * dx + dy * dy)
 }
 const shoreDistance = (x, y) => (sampleLayer(0, x, y) - 128) / 2
+// Shared footprint for caravans and the paving underneath each bridge.
+export function bridgeAt(u, v) {
+  return world.bridges.find(({ x, y, angle, half, width }) => {
+    const dx = u - x,
+      dz = v - y
+    if (Math.abs(dx) > half + width || Math.abs(dz) > half + width) return false
+    return (
+      Math.abs(dx * Math.cos(angle) - dz * Math.sin(angle)) < width / 2 &&
+      Math.abs(dx * Math.sin(angle) + dz * Math.cos(angle)) < half
+    )
+  })
+}
 const groundHeight = (x, y) => Math.max(sampleHeight(x, y), 0)
+export const roadHeight = (x, y) => bridgeAt(x, y)?.level ?? groundHeight(x, y)
 const worldX = (t) => t - world.W / 2
 const worldZ = (t) => t - world.H / 2
 const mapX = (t) => t + world.W / 2

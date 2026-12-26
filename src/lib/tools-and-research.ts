@@ -2,7 +2,7 @@ export const projects = {
   'tee-handbook': {
     name: 'TEE Security Handbook',
     kind: 'Security handbook',
-    status: 'live',
+    status: 'live' as const,
     url: 'https://tee-security-handbook.bluethroatlabs.com/',
     cta: 'Open book',
     tagline: 'Understand how trusted execution environments fail.',
@@ -61,10 +61,126 @@ export const projects = {
       },
     ],
   },
+  grimoire: {
+    name: 'Grimoire',
+    kind: 'Cloud agents',
+    status: 'access' as const,
+    url: 'https://grimoire.bluethroatlabs.com/',
+    cta: 'Request access',
+    tagline: 'Summon cloud agents from your team chat.',
+    summary:
+      'Ask an agent to do a job in Telegram. It works in the cloud with your permissions and replies in the same conversation.',
+    body: [
+      'A developer and a finance lead can ask Grimoire for help in the same group. Each task can use only the accounts available to the person who started it.',
+      'For recurring work, create a daemon. Give it a role, a schedule or event to watch, a daily budget and an expiry date.',
+    ],
+    why: 'Your team shares a chat. Should everyone in it have the same access to your repositories, deployments and treasury?',
+    limit:
+      'An agent can make mistakes within its permissions. Review proposed changes and check the exact action before approving it.',
+    features: [
+      {
+        title: 'Personal permissions',
+        text: 'Connect your accounts and grant a daemon only the access it needs. It loses that access when you do.',
+      },
+      {
+        title: 'Isolated work',
+        text: 'Coding tasks run in their own cloud sandbox. Credentials stay outside the agent and its workspace.',
+      },
+      {
+        title: 'Approval in Telegram',
+        text: 'Review a production deployment or Safe proposal in a direct message. A changed request needs fresh approval.',
+      },
+      {
+        title: 'A shared chronicle',
+        text: 'Keep decisions, incidents and releases in a team log that agents can consult on later tasks.',
+      },
+    ],
+    how: [
+      'Mention Grimoire in the thread about a flaky test and ask for a fix.',
+      'The agent reads the conversation and works on the code in a cloud sandbox.',
+      'It replies in the thread with a pull request for your team to review.',
+    ],
+    faq: [
+      {
+        q: 'Can I ask privately?',
+        a: 'Yes. You can start a task in a group or message Grimoire directly.',
+        derived: true,
+      },
+      {
+        q: 'Who can create a daemon?',
+        a: 'Members can propose a daemon. An administrator approves it before it starts running.',
+        derived: true,
+      },
+      {
+        q: 'Does the agent receive my keys?',
+        a: 'A separate service supplies credentials to permitted requests. The keys stay outside the sandbox.',
+        derived: true,
+      },
+    ],
+    links: [],
+  },
+  bluetriage: {
+    name: 'BlueTriage',
+    kind: 'Triage-as-a-Service',
+    status: 'access' as const,
+    url: 'https://bluetriage.bluethroatlabs.com/',
+    cta: 'Request access',
+    tagline: 'Find out which bug reports hold up.',
+    summary:
+      'Check whether a reported bug reproduces, falls within scope and warrants the claimed severity.',
+    body: [
+      'Protocol teams can run reports from email, bounty platforms or Telegram through BlueTriage. If a report lacks evidence, the review identifies what to request from the researcher.',
+      'Researchers can privately check their own findings before submitting them. A report goes to a program only when the researcher sends it.',
+    ],
+    why: 'Which reports deserve an engineer’s time? Checking a claim can take hours, even when the report is missing the evidence needed to reproduce it.',
+    limit:
+      'Your team decides what to fix, when to fix it and what reward to pay.',
+    features: [
+      {
+        title: 'Reproduction',
+        text: 'Check whether following the reported steps produces the claimed result.',
+      },
+      {
+        title: 'Scope',
+        text: 'Identify findings that fall outside the program’s stated boundaries.',
+      },
+      {
+        title: 'Impact',
+        text: 'Compare the severity claim with what the evidence actually demonstrates.',
+      },
+      {
+        title: 'Missing evidence',
+        text: 'Find out whether to ask for a proof of concept, an intermediate step or a clearer explanation of impact.',
+      },
+    ],
+    how: [
+      'Run a report you received or a draft you plan to submit through BlueTriage.',
+      'Review the reproduction, scope and impact checks.',
+      'Send supported findings to engineering or use the feedback to strengthen the report.',
+    ],
+    faq: [
+      {
+        q: 'Can researchers use BlueTriage?',
+        a: 'Yes. A private pre-check lets you see what a reviewer might question before you submit.',
+        derived: true,
+      },
+      {
+        q: 'Can a reproducible bug have a lower severity?',
+        a: 'Yes. A working demonstration may prove a bug without showing the loss or other impact claimed in the report.',
+        derived: true,
+      },
+      {
+        q: 'Who decides on a bounty?',
+        a: 'The program makes its own decisions about acceptance and payment.',
+        derived: true,
+      },
+    ],
+    links: [],
+  },
   blueskills: {
     name: 'BlueSkills',
     kind: 'Agent-skill scanner',
-    status: 'live',
+    status: 'live' as const,
     url: 'https://blueskills.bluethroatlabs.com/',
     cta: 'Open BlueSkills',
     tagline: 'Inspect an agent skill before granting access.',
@@ -160,7 +276,7 @@ export const projects = {
   bluemask: {
     name: 'BlueMask',
     kind: 'Local image redaction',
-    status: 'live',
+    status: 'live' as const,
     url: 'https://bluemask.bluethroatlabs.com/',
     cta: 'Open BlueMask',
     tagline: 'Redact sensitive image content before sharing.',
@@ -254,7 +370,7 @@ export const projects = {
   bluepaper: {
     name: 'BluePaper',
     kind: 'Document sanitizer',
-    status: 'live',
+    status: 'live' as const,
     url: 'https://bluepaper.bluethroatlabs.com/',
     cta: 'Open BluePaper',
     tagline: 'View untrusted PDFs through isolated rendering.',
@@ -345,7 +461,7 @@ export const projects = {
   blueexif: {
     name: 'BlueExif',
     kind: 'Local metadata editor',
-    status: 'live',
+    status: 'live' as const,
     url: 'https://blueexif.bluethroatlabs.com/',
     cta: 'Open BlueExif',
     tagline: 'View and edit metadata locally in supported files.',
@@ -415,7 +531,7 @@ export const projects = {
   bluegate: {
     name: 'BlueGate',
     kind: 'Repository assessment',
-    status: 'soon',
+    status: 'soon' as const,
     url: null,
     cta: 'Coming soon',
     tagline: 'Assess unfamiliar code before running it.',
@@ -457,3 +573,9 @@ export type ProjectId = keyof typeof projects
 export type Project = (typeof projects)[ProjectId]
 export const projectIds = Object.keys(projects) as ProjectId[]
 export const emblem = (id: ProjectId) => `/tools-and-research/world/${id}.webp`
+
+export const statusLabels: Record<Project['status'], string> = {
+  live: 'Live',
+  soon: 'Coming soon',
+  access: 'Request access',
+}

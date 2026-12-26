@@ -1,3 +1,4 @@
+import { speed } from './motion'
 import {
   Vector3,
   CylinderGeometry,
@@ -32,6 +33,7 @@ import {
 import {
   worldX,
   groundHeight,
+  roadHeight,
   worldZ,
   seededRandom,
   world,
@@ -1318,7 +1320,7 @@ function* buildFarms(parent, context, options) {
       scale: 1,
     })
   const pt = (U, Z, H, ot, ut = 0) => {
-    U.p.set(worldX(Z), groundHeight(Z, H) + ut, worldZ(H))
+    U.p.set(worldX(Z), roadHeight(Z, H) + ut, worldZ(H))
     U.rot = -ot
     J.write(U)
   }
@@ -1484,7 +1486,7 @@ function* buildFarms(parent, context, options) {
       level: Z === 'level',
       path: H,
       ph: random() * H.L,
-      v: 1 + random() * 0.25,
+      v: speed.oxCart * (0.8 + random() * 0.2),
     }
     ot.oxen = [st(0, 0, 0, 5.2), st(0, 0, 0, 5.2)]
     ot.rig = (ot.level ? ye : Zt).add(new Vector3(), 0, 1)
@@ -1579,7 +1581,7 @@ function* buildFarms(parent, context, options) {
           it: It,
           path: new FarmAnimation([...Ct, ...Ct.slice().reverse()], true),
           ph: random() * 40,
-          v: 0.9,
+          v: speed.walk * 0.56,
           dy: 0.05,
         })
       }
@@ -1645,7 +1647,7 @@ function* buildFarms(parent, context, options) {
           it: fe,
           path: new FarmAnimation([...oe, ...oe.slice().reverse()], true),
           ph: random() * 40,
-          v: 0.9,
+          v: speed.walk * 0.56,
           dy: 0,
         })
       }
@@ -1725,7 +1727,7 @@ function* buildFarms(parent, context, options) {
       man: At,
       stick: Ct,
       ph: random() * ut.L,
-      v: 0.7,
+      v: speed.walk * 0.44,
       dy: D.get(U) === 'harvest' ? 0.05 : 0.2,
     })
   }
@@ -2786,7 +2788,7 @@ function* buildFarms(parent, context, options) {
           it: Y.pot.add(groundPoint(Ct[0][0], Ct[0][1]), 0, 0.96, ht()),
           path: It,
           ph: random() * 50,
-          v: 0.75,
+          v: speed.walk * 0.47,
         })
       else
         Nn.push({
@@ -2797,7 +2799,7 @@ function* buildFarms(parent, context, options) {
           }),
           path: It,
           ph: random() * 50,
-          v: 1.5,
+          v: speed.walk * 0.94,
         })
     }
   }
@@ -2927,7 +2929,7 @@ function* buildFarms(parent, context, options) {
       const Jt = {
         path: Ct,
         ph: random() * Ct.L,
-        v: 1.15 + random() * 0.2,
+        v: speed.oxCart * (0.92 + random() * 0.16),
         inst: Gt ? hi : Ds,
       }
       Jt.it = Jt.inst.add(new Vector3(), 0, 1)
@@ -2941,7 +2943,7 @@ function* buildFarms(parent, context, options) {
       const ot = H.ph + Z * H.v
       const [ut, mt] = H.path.at(ot)
       const At = H.path.head(ot, 2.2)
-      H.it.p.set(worldX(ut), groundHeight(ut, mt), worldZ(mt))
+      H.it.p.set(worldX(ut), roadHeight(ut, mt), worldZ(mt))
       H.it.rot = -At
       H.inst.write(H.it)
       H.oxen.forEach((Ct, It) => {

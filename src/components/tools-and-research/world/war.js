@@ -13,7 +13,7 @@ import {
   SphereGeometry,
 } from 'three'
 import {
-  groundHeight,
+  roadHeight,
   worldX,
   worldZ,
   world,
@@ -33,7 +33,7 @@ import { inkMaterial } from './materials'
 import { polygonGeometry } from './overlays'
 const tau = Math.PI * 2
 const vector = (x = 0, y = 0, z = 0) => new Vector3(x, y, z)
-const landHeight = (t, e) => Math.max(groundHeight(t, e), 0)
+const landHeight = roadHeight
 const groundPoint = (t, e, n = 0) =>
   vector(worldX(t), landHeight(t, e) + n, worldZ(e))
 const tan = '#a08870'

@@ -1,6 +1,10 @@
 // Optional asset rebuild from the designer's standalone HTML export.
 // No parsing or generation of executable code. Run from the repository root.
-import { readFile, writeFile, mkdir } from 'node:fs/promises'
+import sharp from 'sharp'
+import { readFile, writeFile, mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { deflateSync, inflateSync } from 'node:zlib'
 
 const html = await readFile(process.argv[2] || 'preview/3d.html', 'utf8')
@@ -30,9 +34,21 @@ function packHeight(source, count) {
   return Buffer.concat([packed.subarray(0, cursor), source.subarray(count * 2)])
 }
 
-const json = unpack('world-json')
+const dir = await mkdtemp(join(tmpdir(), 'tools-map-'))
+const payload = {}
+try {
+  const ids = ['world-json', 'height-bin', 'layers-bin', 'outer-bin']
+  for (const id of ids) await writeFile(join(dir, id), unpack(id))
+  execFileSync('uv', ['run', 'scripts/expand-tools-map.py', dir], {
+    stdio: 'inherit',
+  })
+  for (const id of ids) payload[id] = await readFile(join(dir, id))
+} finally {
+  await rm(dir, { recursive: true, force: true })
+}
+const json = payload['world-json']
 const { meta, outer } = JSON.parse(json)
-const layers = unpack('layers-bin')
+const layers = payload['layers-bin']
 // Difference along both axes before compression. Reverse iteration keeps
 // the preceding sample intact. The channels form one continuous byte stream.
 for (const stride of [meta.NX, 1]) {
@@ -41,9 +57,9 @@ for (const stride of [meta.NX, 1]) {
 }
 for (const [key, bytes] of Object.entries({
   world: json,
-  height: packHeight(unpack('height-bin'), meta.NX * meta.NY),
+  height: packHeight(payload['height-bin'], meta.NX * meta.NY),
   layers,
-  outer: packHeight(unpack('outer-bin'), outer.nx * outer.ny),
+  outer: packHeight(payload['outer-bin'], outer.nx * outer.ny),
 })) {
   await writeFile(
     destination + '/' + key + '.deflate',
@@ -54,4 +70,9 @@ for (const [, id, data] of html.matchAll(
   /"?([\w-]+)"?\s*:\s*"data:image\/webp;base64,([^"]+)"/g
 )) {
   await writeFile(destination + '/' + id + '.webp', Buffer.from(data, 'base64'))
+}
+for (const id of ['grimoire', 'bluetriage']) {
+  await sharp('public/tools-and-research/emblems/' + id + '-full.svg')
+    .webp({ lossless: true })
+    .toFile(destination + '/' + id + '.webp')
 }

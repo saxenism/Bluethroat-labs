@@ -1,3 +1,4 @@
+import { tidePeriod } from './motion'
 import {
   Group,
   Vector3,
@@ -48,7 +49,7 @@ function linePart(t, e, n) {
 }
 const groundPoint = (t, e, n = 0) =>
   new Vector3(worldX(t), groundHeight(t, e) + n, worldZ(e))
-function glowTexture(t = '#fff6dc') {
+export function glowSprite(t = '#fff6dc', rays = 8) {
   const e = document.createElement('canvas')
   e.width = e.height = 128
   const n = e.getContext('2d')
@@ -60,8 +61,8 @@ function glowTexture(t = '#fff6dc') {
   n.fillRect(0, 0, 128, 128)
   n.strokeStyle = 'rgba(58,50,41,.9)'
   n.lineWidth = 2.2
-  for (let r = 0; r < 8; r++) {
-    const a = (r / 8) * tau
+  for (let r = 0; r < rays; r++) {
+    const a = (r / rays) * tau
     const l = r % 2 ? 40 : 62
     n.beginPath()
     n.moveTo(64 + Math.cos(a) * 10, 64 + Math.sin(a) * 10)
@@ -240,8 +241,8 @@ function buildMetaphors(t, e, n) {
       transform(0, a(0, 0) + 11.8, 0, Math.PI / 2, -0.9, 0),
     ])
     r.add(buildModel(l))
-    const u = glowTexture()
-    const d = glowTexture('#f3c9b9')
+    const u = glowSprite()
+    const d = glowSprite('#f3c9b9')
     u.position.copy(c(0, a(0, 0) + 12, 0))
     t.add(u)
     const f = n.aviary
@@ -1015,8 +1016,9 @@ function buildMetaphors(t, e, n) {
       S.add(F)
       x.push({ ins: F, k: M })
     }
+    const period = tidePeriod()
     e.anim.push((M, R) => {
-      const P = (R / 26) % 1
+      const P = (R / period) % 1
       for (const { ins: S, k: F } of x) {
         const T = MathUtils.smoothstep(P, 0.55 + F * 0.05, 0.7 + F * 0.05)
         S.scale.set(1 - T, 1, 1)

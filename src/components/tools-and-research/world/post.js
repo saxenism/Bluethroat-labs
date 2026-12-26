@@ -56,6 +56,7 @@ function createPostProcessing(renderer) {
       tColor: { value: target.texture },
       tDepth: { value: depth },
       tNoise: { value: noiseTexture() },
+      uMapSize: uniforms.uMapSize,
       uRes: { value: size.clone() },
       uNear: { value: 1 },
       uFar: { value: 5000 },
@@ -76,7 +77,7 @@ function createPostProcessing(renderer) {
     fragmentShader: `
       varying vec2 vUv;
       uniform sampler2D tColor; uniform sampler2D tDepth;
-      uniform vec2 uRes; uniform float uNear; uniform float uFar; uniform vec3 uInk; uniform vec3 uBg; uniform float uPx; uniform float uTime; uniform float uEdge;
+      uniform vec2 uMapSize; uniform vec2 uRes; uniform float uNear; uniform float uFar; uniform vec3 uInk; uniform vec3 uBg; uniform float uPx; uniform float uTime; uniform float uEdge;
       uniform vec2 uHaze;
       uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos; uniform vec4 uMist; uniform vec3 uSunDir;
       float lin(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
@@ -96,14 +97,14 @@ function createPostProcessing(renderer) {
       // where the mist lives, in map units: round the margins of the charted sheet and over the fog
       // beyond the gate. Inside it the air is clear (except while the map opens).
       float cover(vec2 mp) {
-        vec2 q = abs(mp - vec2(1000.0, 580.0)) - vec2(800.0, 470.0) + 160.0;
+        vec2 q = abs(mp - uMapSize * 0.5) - (uMapSize * 0.5 - 82.0) + 160.0;
         float sd = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - 160.0;
-        float m = smoothstep(-80.0, 420.0, sd) * 0.92;
-        m = max(m, smoothstep(1790.0, 2020.0, mp.x) * 0.8);
+        float m = smoothstep(-80.0, 420.0, sd) * 0.86;
+        m = max(m, smoothstep(uMapSize.x - 210.0, uMapSize.x + 20.0, mp.x) * 0.8);
         return max(m, uMist.x);
       }
       vec2 mistP(vec2 xz, float H) {
-        vec2 mp = xz + vec2(1000.0, 562.5);
+        vec2 mp = xz + (uMapSize * 0.5);
         return (mp + uMist.yz * (0.7 + H * 0.003)) * 0.0036 + vec2(H * 0.37, uMist.w * 0.012);
       }
       float density(float n, float cov) {
@@ -140,7 +141,7 @@ function createPostProcessing(renderer) {
         if (!sky) {
           float H = 150.0;
           vec2 xz = P.xz + uSunDir.xz * max(H - P.y, 0.0) / uSunDir.y;
-          float cov = cover(xz + vec2(1000.0, 562.5));
+          float cov = cover(xz + (uMapSize * 0.5));
           if (cov > 0.01) col *= 1.0 - density(fbm3(mistP(xz, H)), cov) * 0.16 * cov;
         }
         col = mix(col, uBg, haze);
@@ -163,7 +164,7 @@ function createPostProcessing(renderer) {
           float tH = (uCamPos.y - H) / -Rd.y;
           if (tH <= 0.0 || tH >= tS) continue;
           vec2 xz = uCamPos.xz + Rd.xz * tH;
-          float cov = max(cover(xz + vec2(1000.0, 562.5)), vg * (L == 0 ? 0.75 : 0.6));
+          float cov = max(cover(xz + (uMapSize * 0.5)), vg * (L == 0 ? 0.75 : 0.6));
           float nearK = smoothstep(30.0, 380.0, tH);        // never a wall of cloud against the lens
           if (cov * nearK < 0.01) continue;
           vec2 p = mistP(xz, H);
