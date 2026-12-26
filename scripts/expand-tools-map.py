@@ -131,11 +131,21 @@ south = south.union(
         ]
     )
 )
-# Give the headland a stone quay and carry the northern watershed over the
-# former inlet. These are part of the survey, including its picking masks.
-west = west.union(
-    geo.Polygon([(209, 553), (242, 590), (379, 590), (404, 557), (312, 525)])
-)
+# The level quay tapers into the beach beyond both ends of the stone wall.
+# Use this same waterline for the survey, hover polygons and terrain grading.
+quay = [
+    (224, 585),
+    (229, 586),
+    (234, 589),
+    (241, 590),
+    (382, 590),
+    (388, 589),
+    (390, 585),
+    (393, 580),
+    (398, 577),
+]
+west = west.union(geo.Polygon([(209, 553), *quay, (404, 557), (312, 525)]))
+# Carry the northern watershed over the former inlet.
 west = west.union(
     geo.Polygon(
         [
@@ -289,6 +299,17 @@ districts = {
     "bluemask": marsh.buffer(0),
     "blueskills": original["blueskills"].difference(exchange),
 }
+# The export rounds each side of a junction independently. Close the small
+# gaps against the longest adjoining edge, leaving the foggy east uncharted.
+for gap in geo.get_parts(mainland.difference(geo.union_all(list(districts.values())))):
+    shared = {
+        key: gap.boundary.intersection(district).length
+        for key, district in districts.items()
+        if key != "bluegate" and gap.intersects(district)
+    }
+    if shared:
+        owner = max(shared, key=shared.get)
+        districts[owner] = districts[owner].union(gap)
 citadel = [399, 319]
 temple = [1460, 1032]
 for i, (anchor, name, description) in enumerate(
@@ -398,7 +419,8 @@ wharf = (
     * smooth((y - 530) / 24)
     * smooth((606 - y) / 12)
 )
-h += (np.clip(2.6 - (y - 588) * 1.3, -8, 2.6) - h) * wharf
+quay_edge = np.interp(x, *zip(*quay))
+h += (np.clip((quay_edge - y) * 1.3, -8, 2.6) - h) * wharf
 capital_radius = np.hypot(x - 1010, y - 588)
 h += (h[round(588 / step), round(1010 / step)] - h) * smooth((81 - capital_radius) / 19)
 for (a, b), level in [(citadel, 18), (temple, 10)]:
@@ -451,6 +473,9 @@ h += (
     (riverbed[tuple(nearest)] - h) * smooth((13 - river) / 10) * smooth((shore + 4) / 6)
 )
 del nearest, riverbed
+# Blending in the old relief can expose a strip outside the surveyed coast.
+# Keep offshore samples below low tide without filling river mouths.
+np.minimum(h, -0.45 * step, out=h, where=~land)
 h = h.clip(-40, 155)
 layers[0] = byte(shore * 2 + 128)
 layers[2] = byte(layers[2] * blend)
@@ -993,11 +1018,24 @@ for first, second in [("grimoire", "bluethroat"), ("bluetriage", "bluegate")]:
     assert (
         districts[first].boundary.intersection(districts[second].boundary).length > 10
     )
-areas = {}
+footprints = {}
 for region in regions:
     polys = [geo.Polygon(ring) for ring in region["polygons"]]
     assert any(p.contains(geo.Point(region["anchor"])) for p in polys)
-    areas[region["id"]] = geo.union_all([p.buffer(0) for p in polys]).area
+    footprints[region["id"]] = geo.union_all([p.buffer(0) for p in polys])
+# Check the exported picking masks at low tide, allowing for rounding to
+# hundredths. Only the mainland continuing east past BlueGate is unclaimed.
+assert h[~land].max() < -0.24
+coverage = geo.union_all(list(footprints.values()))
+assert abs(sum(p.area for p in footprints.values()) - coverage.area) < 0.01
+for gap in geo.get_parts(mainland.difference(coverage.buffer(0.01))):
+    assert gap.bounds[0] > districts["bluegate"].bounds[0] and gap.intersects(
+        mainland.boundary
+    )
+for key, island in world["islands"].items():
+    owner = "bluemask" if key == "holm" else "blueexif"
+    assert footprints[owner].covers(polygon(island))
+areas = {key: p.area for key, p in footprints.items()}
 for name, share in [("grimoire", 0.18), ("bluetriage", 0.15)]:
     assert abs(areas[name] / sum(areas.values()) - share) < 0.01
     assert (

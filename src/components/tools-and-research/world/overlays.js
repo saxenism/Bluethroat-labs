@@ -378,7 +378,7 @@ function buildOverlays() {
       vec3 col = mix(wash, inkW, clamp(dark + head, 0.0, 1.0));
       col = mix(col, vec3(0.995, 0.978, 0.935), light);
       col = mix(col, inkW, edge);
-      col = regionWash(col, mp, 1.0);
+      col = regionWash(col, mp, 1.0, 0.0);
       float alpha = clamp(washA + dark * 0.85 + light * 0.55 + head + edge * 0.9, 0.0, 0.95);
       gl_FragColor = vec4(col, alpha * (1.0 - fg));`,
       {

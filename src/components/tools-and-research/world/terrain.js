@@ -129,7 +129,8 @@ const terrainColor = `
   col = mix(col, uInk, wl * 0.92 * step(-0.5, hw));
 
   // selection + hover washes: a clear red tint, stronger just inside the border
-  col = regionWash(col, mp, 1.0);
+  float inland = smoothstep(1.0, 7.0, coast);
+  col = regionWash(col, mp, 1.0, 1.0 - inland);
 
   // Draw the rim on the terrain itself. At the coast the rendered water
   // plane clips the land, so follow that intersection, including the tide.
@@ -137,7 +138,6 @@ const terrainColor = `
     float coverage = texture2D(uHover, mp / uMapSize).r;
     float edge = abs(coverage - 0.5) / max(fwidth(coverage), 0.0001);
     float coastPx = abs(vWPos.y - uSeaY) / max(fwidth(vWPos.y), 0.0001);
-    float inland = smoothstep(1.0, 7.0, coast);
     float boundary = (1.0 - smoothstep(0.8, 1.9, edge/uPx)) * inland;
     float beachEdge = (1.0 - smoothstep(1.1, 2.8, coastPx/uPx))
       * smoothstep(0.03, 0.4, coverage) * (1.0-inland);

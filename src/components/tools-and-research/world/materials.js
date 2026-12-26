@@ -121,10 +121,14 @@ float eastFog(vec2 mp, float h) {
 }
 `
 const regionGLSL = `
-vec3 regionWash(vec3 col, vec2 mp, float k) {
+vec3 regionWash(vec3 col, vec2 mp, float k, float coastal) {
   if (uSelAmt <= 0.0 && uHoverAmt <= 0.0) return col;   // nothing washed: skip the two mask reads (same for every pixel)
   vec2 uvM = mp / uMapSize;
   vec2 S2 = texture2D(uSel, uvM).rg, H2 = texture2D(uHover, uvM).rg;
+  // The sea already clips the beach. Reduce the mask's soft fringe there
+  // so the wash reaches the waterline even on narrow stretches of sand.
+  S2.r = mix(S2.r, smoothstep(0.04, 0.67, S2.r), coastal);
+  H2.r = mix(H2.r, smoothstep(0.04, 0.67, H2.r), coastal);
   float sRim = clamp(S2.r - S2.g, 0.0, 1.0), hRim = clamp(H2.r - H2.g, 0.0, 1.0);
   col = mix(col, mix(col * vec3(1.0, 0.93, 0.9), uRedB, 0.2), S2.r * uSelAmt * k);
   col = mix(col, uRedB, sRim * uSelAmt * 0.5 * k);
@@ -263,7 +267,7 @@ uniform sampler2D uSel; uniform float uSelAmt; uniform sampler2D uHover; uniform
           float rk = smoothstep(0.6, 0.86, rf) * uRim * mix(1.0, 0.55, smoothstep(500.0, 2200.0, uCamDist));
           col = mix(col, mix(col, uInk, 0.7), rk * 0.8);
         }
-        col = regionWash(col, vWPos.xz + (uMapSize * 0.5), 0.7);
+        col = regionWash(col, vWPos.xz + (uMapSize * 0.5), 0.7, 0.0);
         float fg = eastFog(vWPos.xz + (uMapSize * 0.5), vWPos.y);
         col = mix(col, uBg, fg);
         outgoingLight = col;
