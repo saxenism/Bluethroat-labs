@@ -57,6 +57,7 @@ function createPostProcessing(renderer) {
       tDepth: { value: depth },
       tNoise: { value: noiseTexture() },
       uMapSize: uniforms.uMapSize,
+      uCamDist: uniforms.uCamDist,
       uRes: { value: size.clone() },
       uNear: { value: 1 },
       uFar: { value: 5000 },
@@ -79,6 +80,7 @@ function createPostProcessing(renderer) {
       uniform sampler2D tColor; uniform sampler2D tDepth;
       uniform vec2 uMapSize; uniform vec2 uRes; uniform float uNear; uniform float uFar; uniform vec3 uInk; uniform vec3 uBg; uniform float uPx; uniform float uTime; uniform float uEdge;
       uniform vec2 uHaze;
+      uniform float uCamDist;
       uniform mat4 uInvProj; uniform mat4 uCamWorld; uniform vec3 uCamPos; uniform vec4 uMist; uniform vec3 uSunDir;
       float lin(float d) { float z = d * 2.0 - 1.0; return (2.0 * uNear * uFar) / (uFar + uNear - z * (uFar - uNear)); }
       float hash(vec2 p) { vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
@@ -146,15 +148,16 @@ function createPostProcessing(renderer) {
         }
         col = mix(col, uBg, haze);
 
-        // the view's edges gather mist, so the map never shows all at once
+        // Fade the screen-edge mist as we approach a settlement. The fog
+        // beyond BlueGate and the opening clouds stay anchored to the map.
+        float viewMist = smoothstep(240.0, 1250.0, uCamDist);
         vec2 q = (vUv - 0.5) * vec2(uRes.x / uRes.y, 1.0);
         float rr = length(q * vec2(0.74, 1.0));
         float vg = smoothstep(0.36, 0.86, rr);
-        // a soft haze always lies at the view's edges, drifting with the wind, under any passing cloud
-        if (vg > 0.0) {   // the clear middle of the view skips the noise
+        if (vg * viewMist > 0.0) {
           float wn = fbm3((P.xz + uMist.yz * 0.8) * 0.0042 + vec2(0.0, uMist.w * 0.01));
           float hz = vg * (0.26 + 0.34 * smoothstep(0.3, 0.75, wn)) + smoothstep(0.66, 1.05, rr) * 0.2;
-          col = mix(col, mix(vec3(0.8, 0.78, 0.74), uBg, 0.5 + 0.5 * wn), clamp(hz, 0.0, 0.75));
+          col = mix(col, mix(vec3(0.8, 0.78, 0.74), uBg, 0.5 + 0.5 * wn), clamp(hz, 0.0, 0.75) * viewMist);
         }
 
         // two layers of soft mist; the lower one first, the upper one over it
@@ -164,7 +167,7 @@ function createPostProcessing(renderer) {
           float tH = (uCamPos.y - H) / -Rd.y;
           if (tH <= 0.0 || tH >= tS) continue;
           vec2 xz = uCamPos.xz + Rd.xz * tH;
-          float cov = max(cover(xz + (uMapSize * 0.5)), vg * (L == 0 ? 0.75 : 0.6));
+          float cov = max(cover(xz + (uMapSize * 0.5)), vg * viewMist * (L == 0 ? 0.75 : 0.6));
           float nearK = smoothstep(30.0, 380.0, tH);        // never a wall of cloud against the lens
           if (cov * nearK < 0.01) continue;
           vec2 p = mistP(xz, H);
