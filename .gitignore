@@ -19,6 +19,8 @@
 
 # production
 /build
+/output
+/preview
 
 # misc
 .DS_Store

@@ -1,9 +1,8 @@
 import type { Metadata } from 'next'
-import { StickyNavbar } from '@/components/layout/sticky-navbar'
-import { SiteShell } from '@/components/layout/site-shell'
-import { Footer } from '@/components/layout/footer'
 import { ToolsResearchHub } from '@/components/tools-and-research/tools-research-hub'
 import { BASE_URL } from '@/lib/constants'
+
+export const viewport = { viewportFit: 'cover' } as const
 
 export const metadata: Metadata = {
   title: 'Tools & Research',
@@ -44,16 +43,12 @@ const collectionJsonLd = {
 
 export default function ToolsAndResearchPage() {
   return (
-    <SiteShell>
+    <>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(collectionJsonLd) }}
       />
-      <StickyNavbar />
-      <main>
-        <ToolsResearchHub />
-        <Footer />
-      </main>
-    </SiteShell>
+      <ToolsResearchHub />
+    </>
   )
 }
